@@ -1,4 +1,4 @@
-# Wireless Planner — predictive Wi-Fi design for HPE Aruba Networking 500 & 600 series
+# Wireless Planner - predictive Wi-Fi design for HPE Aruba Networking 500 & 600 series
 
 A browser-based predictive RF planning, WLAN simulation and reporting platform built around Aruba Wi-Fi 6 / 6E access points (AP-503, 504, 505, 505H, 515, 518, 603, 605, 615, 617, 635, 655, 675). Engineers import floor plans, trace construction materials, place APs by hand or automatically, and get live 2.4 / 5 / 6 GHz heatmaps, client-experience and capacity predictions, channel and power plans, roaming analysis, multi-floor bleed-through and professional PDF / Word / Excel reports.
 
