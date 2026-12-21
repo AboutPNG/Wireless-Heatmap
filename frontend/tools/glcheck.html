@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- Developer diagnostic: renders a known grid through the real WebGL2 heatmap renderer
+     and checks the colours read back from the GPU. Open via the Vite dev server:
+     http://127.0.0.1:5173/tools/glcheck.html -->
+<html>
+  <head><meta charset="utf-8" /><title>GL check</title>
+    <style>body{font:16px monospace;margin:10px} pre{font-size:15px} .ok{color:green} .bad{color:#b00}</style></head>
+  <body>
+    <canvas id="c" width="400" height="200" style="border:1px solid #999"></canvas>
+    <pre id="out">running…</pre>
+    <script type="module">
+      import { HeatmapRenderer } from "/src/render/HeatmapGL.ts";
+      import { colorFor, metricDef } from "/src/render/colormap.ts";
+      const out = document.getElementById("out");
+      const lines = [];
+      try {
+        const canvas = document.getElementById("c");
+        const r = new HeatmapRenderer(canvas);
+        lines.push(`webgl2 renderer: ${r.webgl}`);
+        const nx = 40, ny = 20, res = 1;
+        const values = new Float32Array(nx * ny);
+        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) values[j * nx + i] = -95 + (i / (nx - 1)) * 60; // -95 .. -35 dBm
+        r.setHeat({ values, mask: new Uint8Array(nx * ny).fill(1), nx, ny, res, metric: "rssi" });
+        r.draw({ view: { scale: 10, ox: 0, oy: 0 }, planOpacity: 1, heatOpacity: 1, smooth: false, contours: false,
+          grayscalePlan: false, showHeat: true, outsideAlpha: 0.25 });
+        const ctx = canvas.getContext("webgl2");
+        let pass = 0, total = 0;
+        for (const i of [2, 10, 20, 26, 30, 37]) {
+          const v = values[10 * nx + i];
+          const exp = colorFor(metricDef("rssi"), v);
+          const px = new Uint8Array(4);
+          ctx.readPixels(i * 10 + 5, 200 - (10 * 10 + 5), 1, 1, ctx.RGBA, ctx.UNSIGNED_BYTE, px);
+          const ok = exp[3] === 0 ? px[3] === 0 : Math.abs(px[0] - exp[0]) < 4 && Math.abs(px[1] - exp[1]) < 4 && Math.abs(px[2] - exp[2]) < 4;
+          total++; if (ok) pass++;
+          lines.push(`${ok ? "OK  " : "FAIL"} v=${v.toFixed(1)} got=[${[...px]}] expected=[${exp.map(Math.round)}]`);
+        }
+        // categorical + continuous paths compile & draw
+        for (const m of ["channel", "data_rate", "cci"]) {
+          r.setHeat({ values, mask: new Uint8Array(nx * ny).fill(1), nx, ny, res, metric: m });
+          r.draw({ view: { scale: 10, ox: 0, oy: 0 }, planOpacity: 1, heatOpacity: 1, smooth: true, contours: true, grayscalePlan: false, showHeat: true, outsideAlpha: 0.25 });
+          lines.push(`draw ${m}: gl error ${ctx.getError()}`);
+        }
+        r.setHeat({ values, mask: new Uint8Array(nx * ny).fill(1), nx, ny, res, metric: "rssi" });
+        r.draw({ view: { scale: 10, ox: 0, oy: 0 }, planOpacity: 1, heatOpacity: 1, smooth: true, contours: true, grayscalePlan: false, showHeat: true, outsideAlpha: 0.25 });
+        lines.push(`RESULT ${pass}/${total} ${pass === total ? "PASS" : "FAIL"}`);
+      } catch (e) {
+        lines.push("ERROR " + e);
+      }
+      out.textContent = lines.join("\n");
+      document.title = lines[lines.length - 1];
+    </script>
+  </body>
+</html>

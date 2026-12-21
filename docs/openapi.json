@@ -1,0 +1,4362 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Wireless Planner \u2013 Predictive Wi-Fi Design API",
+  "description": "Predictive RF planning, simulation and reporting for HPE Aruba Networking 500/600 series access points. All coordinates are metres in floor-local space (origin top-left, +y down).",
+  "version": "1.0.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "List Projects",
+    "operationId": "list_projects_api_projects_get",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Create Project",
+    "operationId": "create_project_api_projects_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/Project"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Project"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Get Project",
+    "operationId": "get_project_api_projects__project_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Save Project",
+    "operationId": "save_project_api_projects__project_id__put",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "expected_version",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Expected Version"
+      }
+     },
+     {
+      "name": "message",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "",
+       "title": "Message"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Project"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Delete Project",
+    "operationId": "delete_project_api_projects__project_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/revisions": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Revisions",
+    "operationId": "revisions_api_projects__project_id__revisions_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/revisions/{version}": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Revision",
+    "operationId": "revision_api_projects__project_id__revisions__version__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Version"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/restore/{version}": {
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Restore",
+    "operationId": "restore_api_projects__project_id__restore__version__post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Version"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/duplicate": {
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Duplicate",
+    "operationId": "duplicate_api_projects__project_id__duplicate_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/export": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Export Project",
+    "operationId": "export_project_api_projects__project_id__export_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/import": {
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Import Project",
+    "operationId": "import_project_api_projects_import_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_import_project_api_projects_import_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/assets": {
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Upload Asset",
+    "operationId": "upload_asset_api_assets_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upload_asset_api_assets_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/assets/{asset_id}": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Get Asset",
+    "operationId": "get_asset_api_assets__asset_id__get",
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Asset Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/library": {
+   "get": {
+    "tags": [
+     "library"
+    ],
+    "summary": "Get Library",
+    "operationId": "get_library_api_library_get",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/library/ap-models": {
+   "get": {
+    "tags": [
+     "library"
+    ],
+    "summary": "List Models",
+    "operationId": "list_models_api_library_ap_models_get",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/library/ap-models/{model_id}": {
+   "get": {
+    "tags": [
+     "library"
+    ],
+    "summary": "Get Model",
+    "operationId": "get_model_api_library_ap_models__model_id__get",
+    "parameters": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "library"
+    ],
+    "summary": "Put Model",
+    "description": "Override a built-in model's parameters (partial) or create a custom model (full).",
+    "operationId": "put_model_api_library_ap_models__model_id__put",
+    "parameters": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "library"
+    ],
+    "summary": "Reset Model",
+    "operationId": "reset_model_api_library_ap_models__model_id__delete",
+    "parameters": [
+     {
+      "name": "model_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Model Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/library/materials/{material_id}": {
+   "put": {
+    "tags": [
+     "library"
+    ],
+    "summary": "Put Material",
+    "operationId": "put_material_api_library_materials__material_id__put",
+    "parameters": [
+     {
+      "name": "material_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Material Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "Data"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/library/antenna-pattern/parse": {
+   "post": {
+    "tags": [
+     "library"
+    ],
+    "summary": "Parse Pattern",
+    "operationId": "parse_pattern_api_library_antenna_pattern_parse_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_parse_pattern_api_library_antenna_pattern_parse_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/floorplans/import": {
+   "post": {
+    "tags": [
+     "library"
+    ],
+    "summary": "Import Floorplan",
+    "operationId": "import_floorplan_api_floorplans_import_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_import_floorplan_api_floorplans_import_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/floorplans/{asset_id}/enhance": {
+   "post": {
+    "tags": [
+     "library"
+    ],
+    "summary": "Enhance Floorplan",
+    "operationId": "enhance_floorplan_api_floorplans__asset_id__enhance_post",
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Asset Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": true,
+        "default": {},
+        "title": "Options"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/floorplans/{asset_id}/detect-walls": {
+   "post": {
+    "tags": [
+     "library"
+    ],
+    "summary": "Detect Walls",
+    "operationId": "detect_walls_api_floorplans__asset_id__detect_walls_post",
+    "parameters": [
+     {
+      "name": "asset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Asset Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_detect_walls_api_floorplans__asset_id__detect_walls_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/simulate/heatmap": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Heatmap",
+    "operationId": "heatmap_api_simulate_heatmap_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HeatmapReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/simulate/point": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Point",
+    "operationId": "point_api_simulate_point_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PointReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/simulate/clients": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Clients",
+    "operationId": "clients_api_simulate_clients_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClientsReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/simulate/capacity": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Capacity",
+    "operationId": "capacity_api_simulate_capacity_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FloorReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/simulate/roaming": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Roaming",
+    "operationId": "roaming_api_simulate_roaming_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RoamReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/simulate/multifloor": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Multifloor",
+    "operationId": "multifloor_api_simulate_multifloor_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BandReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/simulate/mesh": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Mesh",
+    "operationId": "mesh_api_simulate_mesh_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BandReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/analysis": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Analysis",
+    "operationId": "analysis_api_analysis_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AnalysisReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/optimize/placement": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Placement",
+    "operationId": "placement_api_optimize_placement_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlacementReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/optimize/channels": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Channels",
+    "operationId": "channels_api_optimize_channels_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChannelReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/optimize/power": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Power",
+    "operationId": "power_api_optimize_power_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PowerReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/reports/{fmt}": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Report",
+    "operationId": "report_api_reports__fmt__post",
+    "parameters": [
+     {
+      "name": "fmt",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "enum": [
+        "pdf",
+        "docx",
+        "xlsx"
+       ],
+       "type": "string",
+       "title": "Fmt"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReportReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/render/heatmap.png": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Heatmap Png",
+    "operationId": "heatmap_png_api_render_heatmap_png_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PngReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/import/aruba-central": {
+   "post": {
+    "tags": [
+     "import"
+    ],
+    "summary": "Import Aruba Central",
+    "operationId": "import_aruba_central_api_import_aruba_central_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_import_aruba_central_api_import_aruba_central_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "AccessPoint": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": "AP"
+     },
+     "model_id": {
+      "type": "string",
+      "title": "Model Id",
+      "default": "AP-635"
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "mount_height_m": {
+      "type": "number",
+      "title": "Mount Height M",
+      "default": 3.0
+     },
+     "azimuth_deg": {
+      "type": "number",
+      "title": "Azimuth Deg",
+      "default": 0.0
+     },
+     "downtilt_deg": {
+      "type": "number",
+      "title": "Downtilt Deg",
+      "default": 0.0
+     },
+     "mounting": {
+      "type": "string",
+      "enum": [
+       "ceiling",
+       "wall",
+       "pole"
+      ],
+      "title": "Mounting",
+      "default": "ceiling"
+     },
+     "radios": {
+      "items": {
+       "$ref": "#/components/schemas/Radio"
+      },
+      "type": "array",
+      "title": "Radios"
+     },
+     "locked": {
+      "type": "boolean",
+      "title": "Locked",
+      "default": false
+     },
+     "mesh_role": {
+      "type": "string",
+      "enum": [
+       "none",
+       "portal",
+       "point"
+      ],
+      "title": "Mesh Role",
+      "default": "none"
+     },
+     "notes": {
+      "type": "string",
+      "title": "Notes",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "x",
+     "y"
+    ],
+    "title": "AccessPoint"
+   },
+   "AnalysisReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "bands": {
+      "items": {
+       "type": "string",
+       "enum": [
+        "2.4",
+        "5",
+        "6"
+       ]
+      },
+      "type": "array",
+      "title": "Bands"
+     },
+     "floor_ids": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Floor Ids"
+     },
+     "resolution_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resolution M"
+     },
+     "fidelity": {
+      "type": "string",
+      "enum": [
+       "fast",
+       "full"
+      ],
+      "title": "Fidelity",
+      "default": "fast"
+     }
+    },
+    "type": "object",
+    "title": "AnalysisReq"
+   },
+   "BandReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "band": {
+      "type": "string",
+      "enum": [
+       "2.4",
+       "5",
+       "6"
+      ],
+      "title": "Band",
+      "default": "5"
+     }
+    },
+    "type": "object",
+    "title": "BandReq"
+   },
+   "Body_detect_walls_api_floorplans__asset_id__detect_walls_post": {
+    "properties": {
+     "m_per_px": {
+      "type": "number",
+      "title": "M Per Px"
+     },
+     "min_length_m": {
+      "type": "number",
+      "title": "Min Length M",
+      "default": 1.0
+     },
+     "max_thickness_m": {
+      "type": "number",
+      "title": "Max Thickness M",
+      "default": 0.6
+     }
+    },
+    "type": "object",
+    "required": [
+     "m_per_px"
+    ],
+    "title": "Body_detect_walls_api_floorplans__asset_id__detect_walls_post"
+   },
+   "Body_import_aruba_central_api_import_aruba_central_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File",
+      "description": "Central floor-plan export (.zip, or floorplans.json)"
+     },
+     "project_name": {
+      "type": "string",
+      "title": "Project Name",
+      "default": ""
+     },
+     "material_mode": {
+      "type": "string",
+      "title": "Material Mode",
+      "description": "central = keep Central's flat dB values; library = map to frequency-dependent built-ins",
+      "default": "central"
+     },
+     "zero_power": {
+      "type": "string",
+      "title": "Zero Power",
+      "description": "radios exported with 0 dBm: default power or disabled",
+      "default": "default"
+     },
+     "floor_height_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Floor Height M"
+     },
+     "regulatory_domain": {
+      "type": "string",
+      "title": "Regulatory Domain",
+      "default": "US"
+     },
+     "align_floors": {
+      "type": "boolean",
+      "title": "Align Floors",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_import_aruba_central_api_import_aruba_central_post"
+   },
+   "Body_import_floorplan_api_floorplans_import_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     },
+     "page": {
+      "type": "integer",
+      "title": "Page",
+      "default": 0
+     },
+     "dpi": {
+      "type": "integer",
+      "title": "Dpi",
+      "default": 150
+     },
+     "layers": {
+      "type": "string",
+      "title": "Layers",
+      "default": ""
+     },
+     "wall_layers": {
+      "type": "string",
+      "title": "Wall Layers",
+      "default": ""
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_import_floorplan_api_floorplans_import_post"
+   },
+   "Body_import_project_api_projects_import_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_import_project_api_projects_import_post"
+   },
+   "Body_parse_pattern_api_library_antenna_pattern_parse_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_parse_pattern_api_library_antenna_pattern_parse_post"
+   },
+   "Body_upload_asset_api_assets_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_upload_asset_api_assets_post"
+   },
+   "Building": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": "Main Building"
+     },
+     "address": {
+      "type": "string",
+      "title": "Address",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "Building"
+   },
+   "ChannelReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "band": {
+      "type": "string",
+      "enum": [
+       "2.4",
+       "5",
+       "6"
+      ],
+      "title": "Band",
+      "default": "5"
+     },
+     "allow_dfs": {
+      "type": "boolean",
+      "title": "Allow Dfs",
+      "default": true
+     },
+     "exclude_weather": {
+      "type": "boolean",
+      "title": "Exclude Weather",
+      "default": true
+     },
+     "unii4": {
+      "type": "boolean",
+      "title": "Unii4",
+      "default": false
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "string",
+        "const": "auto"
+       }
+      ],
+      "title": "Width",
+      "default": "auto"
+     },
+     "exclude": {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array",
+      "title": "Exclude"
+     },
+     "avoid_dfs_for_voice": {
+      "type": "boolean",
+      "title": "Avoid Dfs For Voice",
+      "default": true
+     }
+    },
+    "type": "object",
+    "title": "ChannelReq"
+   },
+   "ClientsReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "floor_id": {
+      "type": "string",
+      "title": "Floor Id"
+     },
+     "clients": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clients"
+     },
+     "generate": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GenerateSpec"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "include_rows": {
+      "type": "boolean",
+      "title": "Include Rows",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "floor_id"
+    ],
+    "title": "ClientsReq"
+   },
+   "Customer": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": ""
+     },
+     "contact": {
+      "type": "string",
+      "title": "Contact",
+      "default": ""
+     },
+     "email": {
+      "type": "string",
+      "title": "Email",
+      "default": ""
+     },
+     "site": {
+      "type": "string",
+      "title": "Site",
+      "default": ""
+     },
+     "notes": {
+      "type": "string",
+      "title": "Notes",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "Customer"
+   },
+   "Floor": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "building_id": {
+      "type": "string",
+      "title": "Building Id",
+      "default": "b_main"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": "Floor 1"
+     },
+     "level": {
+      "type": "integer",
+      "title": "Level",
+      "default": 0
+     },
+     "elevation_m": {
+      "type": "number",
+      "title": "Elevation M",
+      "default": 0.0
+     },
+     "floor_height_m": {
+      "type": "number",
+      "title": "Floor Height M",
+      "default": 3.5
+     },
+     "slab_material_id": {
+      "type": "string",
+      "title": "Slab Material Id",
+      "default": "concrete_slab"
+     },
+     "image": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/FloorImage"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "scale_m_per_px": {
+      "type": "number",
+      "title": "Scale M Per Px",
+      "default": 0.05
+     },
+     "width_m": {
+      "type": "number",
+      "title": "Width M",
+      "default": 50.0
+     },
+     "depth_m": {
+      "type": "number",
+      "title": "Depth M",
+      "default": 30.0
+     },
+     "offset_x_m": {
+      "type": "number",
+      "title": "Offset X M",
+      "default": 0.0
+     },
+     "offset_y_m": {
+      "type": "number",
+      "title": "Offset Y M",
+      "default": 0.0
+     },
+     "outdoor": {
+      "type": "boolean",
+      "title": "Outdoor",
+      "default": false
+     },
+     "geo": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GeoRef"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "walls": {
+      "items": {
+       "$ref": "#/components/schemas/Wall"
+      },
+      "type": "array",
+      "title": "Walls"
+     },
+     "obstacles": {
+      "items": {
+       "$ref": "#/components/schemas/Obstacle"
+      },
+      "type": "array",
+      "title": "Obstacles"
+     },
+     "openings": {
+      "items": {
+       "$ref": "#/components/schemas/Opening"
+      },
+      "type": "array",
+      "title": "Openings"
+     },
+     "zones": {
+      "items": {
+       "$ref": "#/components/schemas/Zone"
+      },
+      "type": "array",
+      "title": "Zones"
+     },
+     "rooms": {
+      "items": {
+       "$ref": "#/components/schemas/Room"
+      },
+      "type": "array",
+      "title": "Rooms"
+     },
+     "aps": {
+      "items": {
+       "$ref": "#/components/schemas/AccessPoint"
+      },
+      "type": "array",
+      "title": "Aps"
+     },
+     "clients": {
+      "items": {
+       "$ref": "#/components/schemas/VirtualClient"
+      },
+      "type": "array",
+      "title": "Clients"
+     },
+     "paths": {
+      "items": {
+       "$ref": "#/components/schemas/RoamPath"
+      },
+      "type": "array",
+      "title": "Paths"
+     }
+    },
+    "type": "object",
+    "title": "Floor"
+   },
+   "FloorImage": {
+    "properties": {
+     "asset_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Asset Id"
+     },
+     "width_px": {
+      "type": "integer",
+      "title": "Width Px",
+      "default": 1000
+     },
+     "height_px": {
+      "type": "integer",
+      "title": "Height Px",
+      "default": 600
+     },
+     "mime": {
+      "type": "string",
+      "title": "Mime",
+      "default": "image/png"
+     }
+    },
+    "type": "object",
+    "title": "FloorImage"
+   },
+   "FloorReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "floor_id": {
+      "type": "string",
+      "title": "Floor Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "floor_id"
+    ],
+    "title": "FloorReq"
+   },
+   "GenerateSpec": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "count": {
+      "type": "integer",
+      "maximum": 50000.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "default": 100
+     },
+     "mix": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object",
+      "title": "Mix"
+     },
+     "seed": {
+      "type": "integer",
+      "title": "Seed",
+      "default": 7
+     },
+     "region": {
+      "type": "string",
+      "enum": [
+       "rooms",
+       "coverage"
+      ],
+      "title": "Region",
+      "default": "rooms"
+     }
+    },
+    "type": "object",
+    "title": "GenerateSpec"
+   },
+   "GeoRef": {
+    "properties": {
+     "lat": {
+      "type": "number",
+      "title": "Lat"
+     },
+     "lon": {
+      "type": "number",
+      "title": "Lon"
+     },
+     "zoom": {
+      "type": "integer",
+      "title": "Zoom",
+      "default": 18
+     }
+    },
+    "type": "object",
+    "required": [
+     "lat",
+     "lon"
+    ],
+    "title": "GeoRef"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "HeatmapReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "floor_id": {
+      "type": "string",
+      "title": "Floor Id"
+     },
+     "band": {
+      "type": "string",
+      "enum": [
+       "2.4",
+       "5",
+       "6"
+      ],
+      "title": "Band",
+      "default": "5"
+     },
+     "metrics": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Metrics"
+     },
+     "resolution_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Resolution M"
+     },
+     "fidelity": {
+      "type": "string",
+      "enum": [
+       "fast",
+       "full"
+      ],
+      "title": "Fidelity",
+      "default": "full"
+     },
+     "include_capacity": {
+      "type": "boolean",
+      "title": "Include Capacity",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "floor_id"
+    ],
+    "title": "HeatmapReq"
+   },
+   "Material": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "wall",
+       "door",
+       "window",
+       "floor",
+       "zone"
+      ],
+      "title": "Kind",
+      "default": "wall"
+     },
+     "per_meter": {
+      "type": "boolean",
+      "title": "Per Meter",
+      "default": false
+     },
+     "loss_db": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object",
+      "title": "Loss Db"
+     },
+     "reflection_loss_db": {
+      "type": "number",
+      "title": "Reflection Loss Db",
+      "default": 10.0
+     },
+     "color": {
+      "type": "string",
+      "title": "Color",
+      "default": "#888888"
+     },
+     "builtin": {
+      "type": "boolean",
+      "title": "Builtin",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "loss_db"
+    ],
+    "title": "Material"
+   },
+   "Obstacle": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": "Obstacle"
+     },
+     "polygon": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Polygon"
+     },
+     "material_id": {
+      "type": "string",
+      "title": "Material Id",
+      "default": "concrete_block"
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "edges",
+       "volume"
+      ],
+      "title": "Mode",
+      "default": "edges"
+     },
+     "bottom_m": {
+      "type": "number",
+      "title": "Bottom M",
+      "default": 0.0
+     },
+     "top_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top M"
+     }
+    },
+    "type": "object",
+    "required": [
+     "polygon"
+    ],
+    "title": "Obstacle"
+   },
+   "Opening": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": "Atrium"
+     },
+     "polygon": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Polygon"
+     }
+    },
+    "type": "object",
+    "required": [
+     "polygon"
+    ],
+    "title": "Opening"
+   },
+   "PlacementReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "floor_id": {
+      "type": "string",
+      "title": "Floor Id"
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "coverage",
+       "capacity",
+       "high_density",
+       "voice"
+      ],
+      "title": "Mode",
+      "default": "coverage"
+     },
+     "model_id": {
+      "type": "string",
+      "title": "Model Id",
+      "default": "AP-635"
+     },
+     "target_rssi": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Rssi"
+     },
+     "coverage_goal_pct": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Coverage Goal Pct"
+     },
+     "mount_height_m": {
+      "type": "number",
+      "title": "Mount Height M",
+      "default": 3.0
+     },
+     "keep_existing": {
+      "type": "boolean",
+      "title": "Keep Existing",
+      "default": true
+     },
+     "assign_channels": {
+      "type": "boolean",
+      "title": "Assign Channels",
+      "default": true
+     },
+     "time_limit_s": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 120.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Time Limit S"
+     },
+     "cover_no_ap_zones": {
+      "type": "boolean",
+      "title": "Cover No Ap Zones",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "floor_id"
+    ],
+    "title": "PlacementReq"
+   },
+   "PngReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "floor_id": {
+      "type": "string",
+      "title": "Floor Id"
+     },
+     "band": {
+      "type": "string",
+      "enum": [
+       "2.4",
+       "5",
+       "6"
+      ],
+      "title": "Band",
+      "default": "5"
+     },
+     "metric": {
+      "type": "string",
+      "title": "Metric",
+      "default": "rssi"
+     },
+     "width_px": {
+      "type": "integer",
+      "maximum": 6000.0,
+      "minimum": 400.0,
+      "title": "Width Px",
+      "default": 1800
+     }
+    },
+    "type": "object",
+    "required": [
+     "floor_id"
+    ],
+    "title": "PngReq"
+   },
+   "PointReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "floor_id": {
+      "type": "string",
+      "title": "Floor Id"
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     },
+     "client_type": {
+      "type": "string",
+      "title": "Client Type",
+      "default": "laptop_ax211"
+     }
+    },
+    "type": "object",
+    "required": [
+     "floor_id",
+     "x",
+     "y"
+    ],
+    "title": "PointReq"
+   },
+   "PowerReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "band": {
+      "type": "string",
+      "enum": [
+       "2.4",
+       "5",
+       "6"
+      ],
+      "title": "Band",
+      "default": "5"
+     },
+     "min_dbm": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Min Dbm"
+     },
+     "max_dbm": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Dbm"
+     }
+    },
+    "type": "object",
+    "title": "PowerReq"
+   },
+   "Project": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": "Untitled design"
+     },
+     "version": {
+      "type": "integer",
+      "title": "Version",
+      "default": 0
+     },
+     "customer": {
+      "$ref": "#/components/schemas/Customer"
+     },
+     "regulatory_domain": {
+      "type": "string",
+      "enum": [
+       "US",
+       "ETSI"
+      ],
+      "title": "Regulatory Domain",
+      "default": "US"
+     },
+     "units": {
+      "type": "string",
+      "enum": [
+       "ft",
+       "in",
+       "m",
+       "cm"
+      ],
+      "title": "Units",
+      "default": "ft"
+     },
+     "design_profile": {
+      "type": "string",
+      "title": "Design Profile",
+      "default": "data"
+     },
+     "requirements_override": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Requirements"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "settings": {
+      "$ref": "#/components/schemas/PropagationSettings"
+     },
+     "wlan": {
+      "$ref": "#/components/schemas/WlanSettings"
+     },
+     "materials": {
+      "items": {
+       "$ref": "#/components/schemas/Material"
+      },
+      "type": "array",
+      "title": "Materials",
+      "description": "Custom / overridden materials"
+     },
+     "ap_overrides": {
+      "additionalProperties": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "object",
+      "title": "Ap Overrides"
+     },
+     "client_overrides": {
+      "additionalProperties": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "object",
+      "title": "Client Overrides"
+     },
+     "buildings": {
+      "items": {
+       "$ref": "#/components/schemas/Building"
+      },
+      "type": "array",
+      "title": "Buildings"
+     },
+     "floors": {
+      "items": {
+       "$ref": "#/components/schemas/Floor"
+      },
+      "type": "array",
+      "title": "Floors"
+     }
+    },
+    "type": "object",
+    "title": "Project"
+   },
+   "PropagationSettings": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "enum": [
+       "hybrid",
+       "log_distance",
+       "cost231",
+       "itu"
+      ],
+      "title": "Model",
+      "default": "hybrid"
+     },
+     "environment": {
+      "type": "string",
+      "title": "Environment",
+      "default": "office"
+     },
+     "n1": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "N1"
+     },
+     "n2": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "N2"
+     },
+     "breakpoint_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Breakpoint M"
+     },
+     "reflections": {
+      "type": "boolean",
+      "title": "Reflections",
+      "default": true
+     },
+     "diffraction": {
+      "type": "boolean",
+      "title": "Diffraction",
+      "default": true
+     },
+     "max_reflectors": {
+      "type": "integer",
+      "title": "Max Reflectors",
+      "default": 6
+     },
+     "max_corners": {
+      "type": "integer",
+      "title": "Max Corners",
+      "default": 12
+     },
+     "reflector_max_loss_db": {
+      "type": "number",
+      "title": "Reflector Max Loss Db",
+      "default": 10.0
+     },
+     "angle_dependent_wall_loss": {
+      "type": "boolean",
+      "title": "Angle Dependent Wall Loss",
+      "default": true
+     },
+     "rx_height_m": {
+      "type": "number",
+      "title": "Rx Height M",
+      "default": 1.0
+     },
+     "grid_resolution_m": {
+      "type": "number",
+      "title": "Grid Resolution M",
+      "default": 0.5
+     },
+     "max_range_m": {
+      "type": "number",
+      "title": "Max Range M",
+      "default": 120.0
+     },
+     "fade_margin_db": {
+      "type": "number",
+      "title": "Fade Margin Db",
+      "default": 0.0
+     },
+     "interference_duty": {
+      "type": "number",
+      "title": "Interference Duty",
+      "default": 0.3
+     },
+     "cca_threshold_dbm": {
+      "type": "number",
+      "title": "Cca Threshold Dbm",
+      "default": -82.0
+     },
+     "floor_bleed_floors": {
+      "type": "integer",
+      "title": "Floor Bleed Floors",
+      "default": 2
+     },
+     "noise_floor_20mhz": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object",
+      "title": "Noise Floor 20Mhz"
+     },
+     "mac_efficiency": {
+      "type": "number",
+      "title": "Mac Efficiency",
+      "default": 0.65
+     }
+    },
+    "type": "object",
+    "title": "PropagationSettings"
+   },
+   "Radio": {
+    "properties": {
+     "slot": {
+      "type": "integer",
+      "title": "Slot",
+      "default": 0
+     },
+     "band": {
+      "type": "string",
+      "enum": [
+       "2.4",
+       "5",
+       "6"
+      ],
+      "title": "Band",
+      "default": "5"
+     },
+     "enabled": {
+      "type": "boolean",
+      "title": "Enabled",
+      "default": true
+     },
+     "channel": {
+      "type": "integer",
+      "title": "Channel",
+      "default": 36
+     },
+     "width": {
+      "type": "integer",
+      "title": "Width",
+      "default": 20
+     },
+     "tx_power_dbm": {
+      "type": "number",
+      "title": "Tx Power Dbm",
+      "default": 18.0
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "access",
+       "monitor"
+      ],
+      "title": "Mode",
+      "default": "access"
+     }
+    },
+    "type": "object",
+    "title": "Radio"
+   },
+   "ReportReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "options": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Options"
+     }
+    },
+    "type": "object",
+    "title": "ReportReq"
+   },
+   "Requirements": {
+    "properties": {
+     "min_rssi": {
+      "type": "number",
+      "title": "Min Rssi",
+      "default": -67
+     },
+     "min_snr": {
+      "type": "number",
+      "title": "Min Snr",
+      "default": 20
+     },
+     "secondary_rssi": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Secondary Rssi"
+     },
+     "max_cci": {
+      "type": "integer",
+      "title": "Max Cci",
+      "default": 2
+     },
+     "min_rate_mbps": {
+      "type": "number",
+      "title": "Min Rate Mbps",
+      "default": 24
+     },
+     "coverage_goal_pct": {
+      "type": "number",
+      "title": "Coverage Goal Pct",
+      "default": 95
+     }
+    },
+    "type": "object",
+    "title": "Requirements"
+   },
+   "RoamPath": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": "Walk path"
+     },
+     "points": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Points"
+     },
+     "client_type_id": {
+      "type": "string",
+      "title": "Client Type Id",
+      "default": "phone_flagship"
+     },
+     "speed_mps": {
+      "type": "number",
+      "title": "Speed Mps",
+      "default": 1.2
+     }
+    },
+    "type": "object",
+    "required": [
+     "points"
+    ],
+    "title": "RoamPath"
+   },
+   "RoamReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "floor_id": {
+      "type": "string",
+      "title": "Floor Id"
+     },
+     "points": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "minItems": 2,
+      "title": "Points"
+     },
+     "client_type": {
+      "type": "string",
+      "title": "Client Type",
+      "default": "phone_flagship"
+     }
+    },
+    "type": "object",
+    "required": [
+     "floor_id",
+     "points"
+    ],
+    "title": "RoamReq"
+   },
+   "Room": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": "Room"
+     },
+     "polygon": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Polygon"
+     },
+     "people": {
+      "type": "integer",
+      "title": "People",
+      "default": 0
+     },
+     "devices_per_person": {
+      "type": "number",
+      "title": "Devices Per Person",
+      "default": 1.0
+     },
+     "client_mix": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object",
+      "title": "Client Mix"
+     },
+     "app_profile": {
+      "type": "string",
+      "title": "App Profile",
+      "default": "web"
+     },
+     "active_ratio": {
+      "type": "number",
+      "title": "Active Ratio",
+      "default": 0.5
+     },
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     }
+    },
+    "type": "object",
+    "required": [
+     "polygon"
+    ],
+    "title": "Room"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "VirtualClient": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "type_id": {
+      "type": "string",
+      "title": "Type Id",
+      "default": "laptop_ax211"
+     },
+     "x": {
+      "type": "number",
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "title": "Y"
+     }
+    },
+    "type": "object",
+    "required": [
+     "x",
+     "y"
+    ],
+    "title": "VirtualClient"
+   },
+   "Wall": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "points": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Points"
+     },
+     "material_id": {
+      "type": "string",
+      "title": "Material Id",
+      "default": "drywall"
+     },
+     "layers": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Layers",
+      "description": "Extra material layers (multi-layer wall)"
+     },
+     "bottom_m": {
+      "type": "number",
+      "title": "Bottom M",
+      "default": 0.0
+     },
+     "top_m": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top M"
+     },
+     "arc": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Arc"
+     }
+    },
+    "type": "object",
+    "required": [
+     "points"
+    ],
+    "title": "Wall"
+   },
+   "WlanSettings": {
+    "properties": {
+     "ssid_count": {
+      "type": "integer",
+      "title": "Ssid Count",
+      "default": 4
+     },
+     "security": {
+      "type": "string",
+      "enum": [
+       "open",
+       "psk",
+       "sae",
+       "enterprise"
+      ],
+      "title": "Security",
+      "default": "enterprise"
+     },
+     "dot11k": {
+      "type": "boolean",
+      "title": "Dot11K",
+      "default": true
+     },
+     "dot11r": {
+      "type": "boolean",
+      "title": "Dot11R",
+      "default": true
+     },
+     "dot11v": {
+      "type": "boolean",
+      "title": "Dot11V",
+      "default": true
+     },
+     "okc": {
+      "type": "boolean",
+      "title": "Okc",
+      "default": true
+     },
+     "radius_rtt_ms": {
+      "type": "number",
+      "title": "Radius Rtt Ms",
+      "default": 40.0
+     },
+     "network_steer_threshold_dbm": {
+      "type": "number",
+      "title": "Network Steer Threshold Dbm",
+      "default": -65.0
+     }
+    },
+    "type": "object",
+    "title": "WlanSettings"
+   },
+   "Zone": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "default": "Zone"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "coverage",
+       "exclusion",
+       "no_ap"
+      ],
+      "title": "Kind",
+      "default": "coverage"
+     },
+     "polygon": {
+      "items": {
+       "prefixItems": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "number"
+        }
+       ],
+       "type": "array",
+       "maxItems": 2,
+       "minItems": 2
+      },
+      "type": "array",
+      "title": "Polygon"
+     },
+     "profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile"
+     }
+    },
+    "type": "object",
+    "required": [
+     "polygon"
+    ],
+    "title": "Zone"
+   }
+  }
+ }
+}

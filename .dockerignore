@@ -1,0 +1,11 @@
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/*.tsbuildinfo
+frontend/dist
+data
+release
+.claude
+.env
+.git

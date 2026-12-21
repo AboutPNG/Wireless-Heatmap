@@ -1,0 +1,40 @@
+# Production-style stack: PostGIS + Wireless Planner (API + built frontend on :8000).
+# The arubaplan database/user and ARUBAPLAN_* variables are internal identifiers kept for
+# compatibility with existing data volumes and configuration.
+#   docker compose up --build        → http://localhost:8000
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: arubaplan
+      POSTGRES_USER: arubaplan
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      # -h forces TCP: during first-boot init Postgres only listens on its Unix socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U arubaplan -d arubaplan"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://arubaplan:${POSTGRES_PASSWORD:-change-me}@db:5432/arubaplan
+      ARUBAPLAN_API_KEY: ${ARUBAPLAN_API_KEY:-}
+      ARUBAPLAN_CORS: ${ARUBAPLAN_CORS:-}
+      ARUBAPLAN_OPT_TIME_LIMIT: "25"
+    volumes:
+      - assets:/data
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:
+  assets:

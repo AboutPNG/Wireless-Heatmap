@@ -1,0 +1,14 @@
+# dependencies and build output
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+frontend/dist/
+*.tsbuildinfo
+release/
+
+# local data and machine-specific settings – never commit
+data/
+.env
+.claude/

@@ -1,0 +1,48 @@
+<!doctype html>
+<!-- Developer diagnostic for the Three.js 3-D view in headless browsers whose screenshots
+     do not capture WebGL canvases: the app runs in a same-origin iframe, the rendered
+     WebGL frame is copied into a normal <img>, and pixel statistics are printed.
+     Usage: /tools/3dcheck.html?project=<id>&hold=<url that responds slowly> -->
+<html>
+  <head><meta charset="utf-8" /><title>3D check</title>
+    <style>body{font:14px monospace;margin:8px} iframe{position:absolute;left:-5000px} img{border:1px solid #888;width:900px}</style></head>
+  <body>
+    <pre id="out">waiting…</pre>
+    <img id="shot" alt="3D frame" />
+    <script>
+      const q = new URLSearchParams(location.search);
+      const frame = document.createElement("iframe");
+      frame.width = 1200; frame.height = 760;
+      frame.src = `/?project=${q.get("project")}&panel=3d`;
+      document.body.appendChild(frame);
+      if (q.get("hold")) { const i = new Image(); i.src = q.get("hold"); document.body.appendChild(i); i.style.display = "none"; }
+      const out = document.getElementById("out");
+      const t0 = Date.now();
+      const poll = setInterval(() => {
+        try {
+          const doc = frame.contentDocument;
+          const c = doc && doc.querySelector(".view3d-canvas canvas");
+          const msg = doc && doc.querySelector(".view3d-canvas p");
+          if (msg) { out.textContent = "NO-WEBGL: " + msg.textContent; clearInterval(poll); return; }
+          if (!c || Date.now() - t0 < 9000) { out.textContent = `waiting… ${(Date.now() - t0) / 1000}s canvas=${!!c}`; return; }
+          clearInterval(poll);
+          const tmp = document.createElement("canvas");
+          tmp.width = c.width; tmp.height = c.height;
+          const ctx = tmp.getContext("2d");
+          ctx.drawImage(c, 0, 0);
+          const px = ctx.getImageData(0, 0, tmp.width, tmp.height).data;
+          const colors = new Set(); let nonBg = 0, orange = 0;
+          for (let i = 0; i < px.length; i += 16) {
+            const r = px[i], g = px[i + 1], b = px[i + 2];
+            colors.add((r >> 3) << 10 | (g >> 3) << 5 | (b >> 3));
+            if (!(r === 241 && g === 245 && b === 249)) nonBg++;
+            if (r > 220 && g > 80 && g < 130 && b < 40) orange++;
+          }
+          document.getElementById("shot").src = tmp.toDataURL("image/png");
+          const status = doc.querySelector(".view3d-bar")?.textContent ?? "";
+          out.textContent = `canvas ${c.width}x${c.height} · distinct colours ${colors.size} · non-background ${(100 * nonBg / (px.length / 16)).toFixed(1)}% · AP-orange samples ${orange}\nbar: ${status}`;
+        } catch (e) { out.textContent = "ERROR " + e; clearInterval(poll); }
+      }, 500);
+    </script>
+  </body>
+</html>
