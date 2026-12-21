@@ -4,6 +4,22 @@ A browser-based predictive RF planning, WLAN simulation and reporting platform b
 
 **Stack:** React 19 + TypeScript + WebGL2 + Three.js + D3 (Vite) · Python 3.13 + FastAPI + NumPy + SciPy (HiGHS) · PostgreSQL + PostGIS (SQLite for local development).
 
+## Screenshots
+
+*Captured from the built-in two-storey, 16-AP demo school design (`Open demo school`).*
+
+### Predictive 5 GHz RSSI Heatmap & Coverage Analysis
+![Design view showing 5 GHz RSSI heatmap and Coverage analysis for the demo school](docs/screenshots/design-5ghz.png)
+
+### Serving Channels & Capacity Planning
+![Design view showing 5 GHz serving channels and per-room/radio capacity analysis](docs/screenshots/serving-channels-capacity.png)
+
+### Project Dashboard
+![Dashboard showing KPIs, coverage by floor, RSSI distribution, airtime utilisation and channel reuse](docs/screenshots/dashboard.png)
+
+### Aruba AP Library & Polar Antenna Patterns
+![AP Library showing AP-635 specifications and horizontal/vertical polar antenna patterns](docs/screenshots/ap-library.png)
+
 ## Quick start
 
 ### From a release download (Python only, no Node.js needed)
