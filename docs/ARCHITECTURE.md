@@ -33,7 +33,11 @@ flowchart LR
 
 ## Why two engines
 
-Interactive design needs heatmaps that update while an AP is dragged; a network round trip per mouse move cannot do that. The browser therefore runs the propagation model itself in a pool of Web Workers (`navigator.hardwareConcurrency − 1`, max 6), caching one Float32 grid per radio keyed by the radio's parameters and a hash of the relevant floors' geometry. Moving an AP recomputes only that AP's radios (fast fidelity during the drag, full fidelity on release); editing walls invalidates only that floor's grids. Aggregation into metrics is cheap and runs on the main thread.
+Interactive design needs heatmaps that update while an AP is dragged; a network round trip per mouse move cannot do that. The browser therefore runs the propagation model itself in a pool of Web Workers (`navigator.hardwareConcurrency − 1`, max 6), caching one Float32 grid per radio keyed by the radio's parameters and a hash of the relevant floors' geometry. Moving an AP recomputes only that AP's radios (fast fidelity during the drag, full fidelity on release); editing walls invalidates grids affected by the changed geometry. Aggregation into metrics runs on the main thread.
+
+The editor, dashboard and 3D view share a queue with one active floor and at most one batch per worker. Each caller cancels work on navigation or a superseding edit. The driver throttles drag previews. Workers that fail or exceed 60 seconds are retired and replaced on demand. An incomplete response fails the calculation so the user can retry.
+
+The browser cache evicts least-recently-used entries above 96 MiB or 2,500 grids. An active calculation retains its input grids until aggregation completes. Live views increase grid spacing when necessary to stay within 180,000 cells, 6 million radio samples and 4,096 cells per axis. These limits cover propagation inputs only. Textures, decoded plans and computed metrics also use memory.
 
 Heavy, batch or headless work (optimisers, reports, API clients, CI checks of designs) runs in the Python engine. Both engines load the same `shared/rf-library.json` and implement the same formulas; a Python-generated fixture with 3 150 reference values gates the TypeScript engine in CI (`npm test`), at 0.05 dB tolerance.
 
@@ -41,7 +45,7 @@ Heavy, batch or headless work (optimisers, reports, API clients, CI checks of de
 
 * **Floor plan + heatmap**: WebGL2. The metric grid is uploaded as an `R32F` texture and colour-mapped in the fragment shader (step, continuous and categorical scales, up to 12 stops, manual bilinear interpolation, threshold contour lines via `fwidth`, dimmed outside the coverage area). Changing metric or opacity never recomputes the simulation. A Canvas2D path is used automatically when WebGL2 is unavailable (e.g. VMs without GPU acceleration).
 * **Vector overlay**: Canvas2D for walls (material colour, dashed if partial height), rooms, zones, openings, obstacles, APs (with channel/power labels and azimuth arrows for directional models), ghosted APs on adjacent floors, clients (10 000+ as 3 px squares), walk paths, roam events, rulers, grid, scale bar, measurement and drawing previews.
-* **3-D**: Three.js scene with each floor as a textured plane (plan + heatmap, atrium cut-outs), extruded walls, AP markers and drop lines, orbit controls, adjustable floor spacing.
+* **3-D**: Three.js scene with each floor as a textured plane (plan + heatmap, atrium cut-outs), instanced walls and AP markers, extruded obstacles, orbit controls and adjustable floor spacing. Geometry appears first, then each floor receives the selected band’s heatmap. The renderer draws on changes and releases GPU resources on teardown.
 
 ## Persistence
 
@@ -108,7 +112,7 @@ frontend/src
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
-│ ● Wireless Planner [Project name…] Saved │ Design Dashboard 3D AP-Library │ 2.4 5 6 GHz │ Metric ▾ │ Profile ▾ │
+│ ● Arktic [Project name…] Saved │ Design Dashboard 3D AP-Library │ 2.4 5 6 GHz │ Metric ▾ │ Profile ▾ │
 │ ↶ ↷  Import plan  Auto-place  RF plan  Settings  [Report]                                932 ms │
 ├──────┬───────────────┬───────────────────────────────────────────────────┬───────────────────────┤
 │ ⬚ ✋ │ BUILDINGS     │ 0   10   20   30 (ft ruler)                     + │ Properties│Coverage│…│
@@ -133,5 +137,5 @@ AP Library: model list (500 / 600 series, unverified badges) │ specs table (ed
 ## Performance notes
 
 * Engine cost is O(points × walls) per radio for the direct path; reflections/diffraction add O(points × walls) per reflector/corner but only where needed (diffraction only behind ≥ 6 dB of walls).
-* Grid resolution is configurable (default 0.5 m). The demo (2 floors, 16 APs × 3 radios, 64 × 34 m) computes all bands for a floor in about 1 s cold on 8 CPU threads; drags recompute one AP in about 0.25 s. A 135 × 83 m floor with 39 dual-band APs takes about 10 s cold.
+* Grid resolution is configurable (default 0.5 m). **Project demo** (2 floors, 16 APs × 3 radios, 64 × 34 m) computes all bands for a floor in about 1 s cold on 8 CPU threads; drags recompute one AP in about 0.25 s. A 135 × 83 m floor with 39 dual-band APs takes about 10 s cold.
 * For very large sites (10+ floors, 500+ APs) the per-floor cost is bounded by `floor_bleed_floors` (radios beyond ±N floors are ignored) and `max_range_m`; the dashboard and 3-D view compute floors on demand; the optimiser caps candidates (≤ ~900) and evaluation points (≤ ~6 000) per floor.

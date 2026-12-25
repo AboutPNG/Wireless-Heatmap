@@ -35,7 +35,8 @@ export function bondedBlock(band: string, primary: number, width: number): [numb
     first = base + Math.floor(idx / k) * k * 4;
   } else {
     const idx = Math.floor((primary - 1) / 4);
-    first = 1 + Math.floor(idx / k) * k * 4;
+    // Match the six canonical 320-1 / 320-2 centres used by the planner.
+    first = 1 + (width === 320 ? Math.min(Math.floor(idx / 8), 5) * 32 : Math.floor(idx / k) * k * 4);
   }
   const members = Array.from({ length: k }, (_, i) => first + 4 * i);
   return [members, first + (k - 1) * 2];
@@ -43,6 +44,7 @@ export function bondedBlock(band: string, primary: number, width: number): [numb
 
 export function blockValid(domainId: string, band: string, primary: number, width: number, unii4 = false) {
   const [members] = bondedBlock(band, primary, width);
+  if (width === 320 && band !== "6") return false;
   const allowed = new Set(domainChannels(domainId, band, unii4));
   return members.includes(primary) && members.every((m) => allowed.has(m));
 }

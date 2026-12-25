@@ -36,7 +36,7 @@ from app.sim.model import AccessPoint, Floor, Project, Radio, Room, Zone  # noqa
 from app.sim.multifloor import mesh_links  # noqa: E402
 from app.sim.roaming import simulate_walk  # noqa: E402
 from app.sim.simulation import SimContext  # noqa: E402
-from fixtures import school_project  # noqa: E402
+from fixtures import demo_project  # noqa: E402
 
 
 def test_health_exempt_from_api_key_and_auth_enforced():
@@ -53,7 +53,7 @@ def test_health_exempt_from_api_key_and_auth_enforced():
 
 
 def test_report_xml_escape_and_excel_formula_injection():
-    p = school_project(1)
+    p = demo_project(1)
     p.name = 'R&D <Lab> "=1+1"'
     p.customer.name = "=HYPERLINK(\"http://evil.example\")"
     p.floors[0].aps[0].name = "+CMD|'/C calc'!A0"
@@ -69,7 +69,7 @@ def test_report_xml_escape_and_excel_formula_injection():
 
 
 def test_empty_coverage_mask_does_not_crash_analysis_or_24_disable():
-    p = school_project(1)
+    p = demo_project(1)
     f = p.floors[0]
     f.zones = [Zone(kind="exclusion", polygon=[(0, 0), (f.width_m, 0), (f.width_m, f.depth_m), (0, f.depth_m)])]
     ctx = SimContext(p, fidelity="fast")
@@ -112,7 +112,7 @@ def test_channel_eirp_bonded_and_power_plan_max_dbm():
     # 5 GHz 160 MHz primary 36 spans UNII-1 + DFS UNII-2A (max 30 dBm in US, not 36 dBm)
     assert chn.max_eirp_dbm("US", "5", 36, 160) == 30.0
     assert chn.overlap_factor(5180, 0, 5180, 20) == 0.0
-    p = school_project(1)
+    p = demo_project(1)
     pw = plan_power(p, "5", max_dbm=12.0)
     assert all(c["tx_power_dbm"] <= 12.0 for c in pw["changes"])
     assert all(c["ap_id"] for c in pw["balanced_24"])
@@ -168,7 +168,7 @@ def test_aruba_central_float_width_and_apin_model():
 
 
 def test_roaming_below_pct_bounded_and_mesh_no_self_links():
-    p = school_project(1)
+    p = demo_project(1)
     ctx = SimContext(p, fidelity="fast")
     # Very short diagonal segments (< step_m) must never exceed 100% below requirement
     res = simulate_walk(ctx, "f1", [(1, 1), (1.1, 1.1), (1.2, 1.1), (1.3, 1.2)], "phone_flagship",

@@ -64,14 +64,14 @@ export function ChannelDialog({ onClose }: { onClose: () => void }) {
         : <><button disabled={busy} onClick={runPower}>{busy ? "Planning…" : "Plan power"}</button><button className="primary" disabled={!pw || busy} onClick={applyPower}>Apply</button></>}
     </>}>
       <Tabs value={tab} onChange={setTab} tabs={[{ id: "channels", label: "Channel plan" }, { id: "power", label: "Transmit power" }]} />
-      <div className="seg">{(["2.4", "5", "6"] as Band[]).map((b) => <button key={b} className={band === b ? "active" : ""} onClick={() => { setBand(b); setRes(null); setPw(null); }}>{b} GHz</button>)}</div>
+      <div className="seg">{(["2.4", "5", "6"] as Band[]).map((b) => <button key={b} className={band === b ? "active" : ""} onClick={() => { setBand(b); setWidth("auto"); setRes(null); setPw(null); }}>{b} GHz</button>)}</div>
       {tab === "channels" && (
         <>
           <div className="row3">
             {band === "5" && <Toggle checked={allowDfs} onChange={setAllowDfs} label="Allow DFS channels" />}
             {band === "5" && <Toggle checked={weather} onChange={setWeather} label="Exclude 120–128 (weather radar)" />}
             {band === "5" && p.regulatory_domain === "US" && <Toggle checked={unii4} onChange={setUnii4} label="UNII-4 (169–177)" />}
-            {band !== "2.4" && <Field label="Width"><Select value={width} onChange={setWidth} options={[{ value: "auto", label: "Auto (maximise capacity)" }, ...[20, 40, 80, 160].map((w) => ({ value: String(w), label: `${w} MHz` }))]} /></Field>}
+            {band !== "2.4" && <Field label="Width"><Select value={width} onChange={v => {setWidth(v); setRes(null);}} options={[{ value: "auto", label: "Auto (maximise capacity)" }, ...(band === "6" ? [20, 40, 80, 160, 320] : [20, 40, 80, 160]).map((w) => ({ value: String(w), label: `${w} MHz` }))]} /></Field>}
           </div>
           <p className="muted small">{band === "2.4" ? "Uses 1/6/11 only and recommends 2.4 GHz radios to disable where they add contention without coverage benefit." :
             band === "6" ? "Primaries are placed on preferred scanning channels (PSC) so 6 GHz clients discover APs quickly." :

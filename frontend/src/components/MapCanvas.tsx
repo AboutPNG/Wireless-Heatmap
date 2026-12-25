@@ -1,39 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Maximize, Grid2X2, Layers, Focus, Minus, Plus, Check, X } from "lucide-react";
 import { ResolvedLibrary } from "../engine/library";
-import { api } from "../lib/api";
+import { loadPlan } from "../lib/api";
 import { newAp, nextApName, uid } from "../lib/factory";
 import { arcThrough, centroid, dist, distToSeg, pointInPoly, polygonArea, round2 } from "../lib/geometry";
 import { addShape, buildSnapScene, coincidentVertices, nearestEdge, ownerKey, snapPoint, type SnapResult, type SnapScene } from "../lib/snap";
 import { fmtArea, fmtLen, niceStep, toUnits, UNIT_LABEL } from "../lib/units";
-import { formatValue, metricDef } from "../render/colormap";
+import { colorScale, formatValue, metricDef } from "../render/colormap";
 import { HeatmapRenderer, type ViewTransform } from "../render/HeatmapGL";
 import { currentFloor, useEditor, type EntityKind } from "../store/editor";
-import { useSim } from "../store/sim";
+import { forceSimRecompute, useSim } from "../store/sim";
 import type { Floor, Project, Pt } from "../types/project";
-
-const imageCache = new Map<string, Promise<HTMLImageElement>>();
-function loadImage(id: string): Promise<HTMLImageElement> {
-  let prom = imageCache.get(id);
-  if (!prom) {
-    prom = new Promise<HTMLImageElement>((res, rej) => {
-      const img = new Image();
-      const src = api.assetUrl(id);
-      try {
-        const u = new URL(src, location.href);
-        if (u.origin !== location.origin) img.crossOrigin = "anonymous";
-      } catch { /* ignore */ }
-      img.onload = () => res(img);
-      img.onerror = (e) => { imageCache.delete(id); rej(e); };
-      img.src = src;
-    });
-    if (imageCache.size >= 40) {
-      const oldest = imageCache.keys().next().value;
-      if (oldest !== undefined) imageCache.delete(oldest);
-    }
-    imageCache.set(id, prom);
-  }
-  return prom;
-}
 
 interface VRef { kind: EntityKind; id: string; index: number }
 type Drag =
@@ -62,6 +39,7 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
   const viewRef = useRef(view);
   viewRef.current = view;
   if (import.meta.env.DEV) (window as any).__arubaplanView = { view, canvas: () => ovRef.current };
+  const panels = useRef<[boolean, boolean]>([true, true]);
   const [draft, setDraft] = useState<Pt[]>([]);
   const [cursor, setCursor] = useState<Pt | null>(null);
   const [measure, setMeasure] = useState<[Pt, Pt] | null>(null);
@@ -70,6 +48,8 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
   const [planReady, setPlanReady] = useState(0);
   const [snapInfo, setSnapInfo] = useState<SnapResult | null>(null);
   const [hover, setHover] = useState<Hit | null>(null);
+  const error = useSim(s => s.error);
+  const [software, setSoftware] = useState(false);
   const [isFallback2d, setIsFallback2d] = useState(false);
 
   const project = useEditor((s) => s.project)!;
@@ -82,9 +62,15 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
 
   // ------------------------------------------------------------------ setup
   useEffect(() => {
-    if (glRef.current && !renderer.current) {
-      renderer.current = new HeatmapRenderer(glRef.current);
+    const canvas = glRef.current!;
+    const fallback = (e: Event) => { e.preventDefault(); setSoftware(true); };
+    canvas.addEventListener("webglcontextlost", fallback);
+    try {
+      renderer.current = new HeatmapRenderer(canvas, software);
       setIsFallback2d(!renderer.current.webgl);
+    } catch {
+      if (!software) setSoftware(true);
+      else st.notify("error", "Canvas rendering is unavailable in this browser.");
     }
     const ro = new ResizeObserver(() => {
       const el = wrapRef.current;
@@ -94,24 +80,47 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
     });
     ro.observe(wrapRef.current!);
     return () => {
+      canvas.removeEventListener("webglcontextlost", fallback);
       ro.disconnect();
       renderer.current?.dispose();
       renderer.current = null;
     };
-  }, []);
+  }, [software]);
 
   const fit = useCallback(() => {
     if (!floor) return;
-    const pad = 40;
+    const pad = 54;
     const fw = Math.max(1, floor.width_m), fd = Math.max(1, floor.depth_m);
     const raw = Math.min(Math.max(1, size.w - pad * 2) / fw, Math.max(1, size.h - pad * 2) / fd);
-    const s = Math.min(400, Math.max(0.5, Number.isFinite(raw) ? raw : 10));
+    const s = Math.min(400, Math.max(0.001, Number.isFinite(raw) ? raw : 10));
     setView({ scale: s, ox: (size.w - floor.width_m * s) / 2, oy: (size.h - floor.depth_m * s) / 2 });
   }, [floor?.id, floor?.width_m, floor?.depth_m, size.w, size.h]);
 
   const fitRef = useRef(fit);
   fitRef.current = fit;
+  const previousSize = useRef(size);
+  useEffect(() => {
+    const old = previousSize.current;
+    previousSize.current = size;
+    if (!old.measured || !size.measured) return;
+    setView(v => ({ ...v, ox: v.ox + (size.w - old.w) / 2, oy: v.oy + (size.h - old.h) / 2 }));
+  }, [size]);
   useEffect(() => { fit(); }, [floor?.id, size.measured]);
+  useEffect(() => {
+    const locate = (e: Event) => {
+      const [x, y] = (e as CustomEvent<Pt>).detail;
+      const scale = Math.max(viewRef.current.scale, 24);
+      setView({ scale, ox: size.w / 2 - x * scale, oy: size.h / 2 - y * scale });
+    };
+    window.addEventListener("planner:locate", locate);
+    return () => window.removeEventListener("planner:locate", locate);
+  }, [size]);
+  const focusMode = () => {
+    if (st.showFloors || st.showInspector) {
+      panels.current = [st.showFloors, st.showInspector];
+      useEditor.setState({ showFloors: false, showInspector: false });
+    } else useEditor.setState({ showFloors: panels.current[0], showInspector: panels.current[1] });
+  };
   useEffect(() => {
     // run after React has re-rendered with the new floor extent
     const h = () => requestAnimationFrame(() => requestAnimationFrame(() => fitRef.current()));
@@ -129,13 +138,15 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
       return;
     }
     let cancelled = false;
-    loadImage(floor.image.asset_id).then((img) => {
+    r.setPlan(null, 0, 0);
+    setPlanReady(n => n + 1);
+    loadPlan(floor.image.asset_id).then((img) => {
       if (cancelled) return;
       r.setPlan(img, floor.image!.width_px * floor.scale_m_per_px, floor.image!.height_px * floor.scale_m_per_px);
       setPlanReady((n) => n + 1);
     }).catch(() => { if (!cancelled) st.notify("error", "Could not load floor plan image"); });
     return () => { cancelled = true; };
-  }, [floor?.image?.asset_id, floor?.scale_m_per_px, floor?.id]);
+  }, [floor?.image?.asset_id, floor?.scale_m_per_px, floor?.id, software]);
 
   // heat layer
   useEffect(() => {
@@ -143,8 +154,8 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
     if (!r) return;
     if (!bandSim) { r.setHeat(null); return; }
     r.setHeat({ values: bandSim.metrics[st.metric as keyof typeof bandSim.metrics] ?? bandSim.metrics.rssi, mask: bandSim.mask,
-      nx: bandSim.grid.nx, ny: bandSim.grid.ny, res: bandSim.grid.res, metric: st.metric });
-  }, [bandSim, st.metric]);
+      nx: bandSim.grid.nx, ny: bandSim.grid.ny, res: bandSim.grid.res, metric: colorScale(st.metric, st.view.continuousRssi) });
+  }, [bandSim, st.metric, st.view.continuousRssi, software]);
 
   // ------------------------------------------------------------------ draw
   useEffect(() => {
@@ -156,7 +167,7 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
       contours: st.view.contours, grayscalePlan: st.view.grayscalePlan, showHeat: st.view.showHeat && !!bandSim,
       outsideAlpha: st.view.outsideAlpha });
   }, [size, view, st.view.planOpacity, st.view.heatOpacity, st.view.smooth, st.view.contours, st.view.grayscalePlan,
-    st.view.showHeat, st.view.outsideAlpha, bandSim, st.metric, planReady]);
+    st.view.showHeat, st.view.outsideAlpha, bandSim, st.metric, st.view.continuousRssi, planReady, software]);
 
   useEffect(() => {
     const ov = ovRef.current!;
@@ -167,7 +178,7 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
     ctx.clearRect(0, 0, W, H);
     ctx.scale(size.dpr, size.dpr);
     drawOverlay(ctx, { project, floor, view, size, st, draft, cursor, measure, lib, snapInfo, hover, dragging: !!drag.current });
-  }, [project, floor, view, size, st.view, st.selection, st.inspect, st.roamResult, st.tool, draft, cursor, measure, lib, snapInfo, hover]);
+  }, [project, floor, view, size, st.view, st.selection, st.inspect, st.roamResult, st.band, st.tool, st.toolOpts, draft, cursor, measure, lib, snapInfo, hover]);
 
   // ------------------------------------------------------------------ helpers
   const toWorld = (e: { clientX: number; clientY: number }): Pt => {
@@ -227,7 +238,7 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
         let bi = -1, bd = tol;
         for (let i = 0; i < pts.length; i++) { const d = dist(pts[i], p); if (d < bd) { bd = d; bi = i; } }
         if (bi >= 0) return { ...sel, vertex: bi };
-        for (const a of [...floor.aps].reverse()) if (dist([a.x, a.y], p) < 11 / view.scale) return { kind: "ap", id: a.id };
+        for (const a of [...floor.aps].reverse()) if (st.view.showAps && dist([a.x, a.y], p) < 11 / view.scale) return { kind: "ap", id: a.id };
         const ne = nearestEdge(pts, isClosed(sel.kind), p);
         if (ne && ne.d < tol) return { ...sel, edge: ne.edge, at: round2(ne.q) };
       }
@@ -238,7 +249,7 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
     if (st.view.showWalls) for (const w of floor.walls) for (let i = 0; i < w.points.length - 1; i++) if (distToSeg(p, w.points[i], w.points[i + 1]) < tol) return { kind: "wall", id: w.id };
     const polys: { kind: EntityKind; id: string; area: number }[] = [];
     for (const o of floor.obstacles) if (pointInPoly(p, o.polygon)) polys.push({ kind: "obstacle", id: o.id, area: polygonArea(o.polygon) });
-    for (const o of floor.openings) if (pointInPoly(p, o.polygon)) polys.push({ kind: "opening", id: o.id, area: polygonArea(o.polygon) });
+    if (st.view.showZones) for (const o of floor.openings) if (pointInPoly(p, o.polygon)) polys.push({ kind: "opening", id: o.id, area: polygonArea(o.polygon) });
     if (st.view.showRooms) for (const r of floor.rooms) if (pointInPoly(p, r.polygon)) polys.push({ kind: "room", id: r.id, area: polygonArea(r.polygon) });
     if (st.view.showZones) for (const z of floor.zones) if (pointInPoly(p, z.polygon)) polys.push({ kind: "zone", id: z.id, area: polygonArea(z.polygon) * 1.01 });
     polys.sort((a, b) => a.area - b.area);
@@ -247,6 +258,7 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
 
   const finishDraft = (pts: Pt[]) => {
     const tool = st.tool;
+    pts = pts.filter((p, i) => !i || dist(p, pts[i - 1]) > 0.001);
     setDraft([]);
     if (tool === "wall" && pts.length >= 2) {
       const id = uid("w_");
@@ -322,6 +334,11 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
       return;
     }
     if (tool === "ap") {
+      if (!mountable(floor, p)) {
+        st.notify("info", "Place the AP on the floor, outside exclusion and No-AP zones.");
+        return;
+      }
+      if (!st.view.showAps) st.setView({ showAps: true });
       const ap = newAp(lib, st.toolOpts.apModelId, round2(p)[0], round2(p)[1], nextApName(project, floor), project.regulatory_domain);
       st.mutateFloor((f) => { f.aps.push(ap); });
       st.select({ kind: "ap", id: ap.id });
@@ -332,8 +349,8 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
       st.mutateFloor((f) => { f.clients.push({ id, type_id: st.toolOpts.clientTypeId, x: round2(p)[0], y: round2(p)[1] }); });
       return;
     }
-    if (tool === "inspect") {
-      st.set("inspect", p);
+    if (tool === "inspect" || tool === "survey") {
+      useEditor.setState({ inspect: p, showInspector: true });
       return;
     }
     if (POLY_TOOLS.has(tool) && st.toolOpts.shape === "rect") {
@@ -467,7 +484,7 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
     const sx = e.clientX - r.left, sy = e.clientY - r.top;
     const k = Math.exp(-e.deltaY * 0.0015);
     setView((v) => {
-      const scale = Math.min(400, Math.max(0.5, v.scale * k));
+      const scale = Math.min(400, Math.max(0.001, v.scale * k));
       const f = scale / v.scale;
       return { scale, ox: sx - (sx - v.ox) * f, oy: sy - (sy - v.oy) * f };
     });
@@ -484,9 +501,18 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
       if (document.querySelector('[role="dialog"]')) return;
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.code === "Space") spaceDown.current = true;
+      if (e.code === "Space" && (tag !== "BUTTON" || (e.target as HTMLElement).matches(".tool"))) { e.preventDefault(); spaceDown.current = true; }
       const ed = useEditor.getState();
-      if (e.key === "Escape") { cancelActiveDrag(); setDraft([]); setMeasure(null); ed.set("inspect", null); }
+      if (e.key === "Escape") { cancelActiveDrag(); setDraft([]); setMeasure(null); ed.set("inspect", null); if (!draft.length) { ed.set("tool", "select"); ed.select(null); } }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key.toLowerCase() === "f") fit();
+        if (e.key.toLowerCase() === "z" && !e.repeat) focusMode();
+        if (e.key.toLowerCase() === "g" && !e.repeat) ed.setView({ showGrid: !ed.view.showGrid });
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && ed.selection) {
+        e.preventDefault();
+        duplicateSelection();
+      }
       if (e.key === "Enter" && draft.length) finishDraft(draft);
       if (e.key === "Backspace" && draft.length) {
         e.preventDefault();
@@ -496,6 +522,10 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
       if ((e.key === "Delete" || e.key === "Backspace") && ed.selection) {
         e.preventDefault();
         const sel = ed.selection;
+        if (sel.kind === "ap" && floor.aps.find(a => a.id === sel.id)?.locked) {
+          ed.notify("info", "Unlock the AP to delete it.");
+          return;
+        }
         ed.mutateFloor((f) => removeEntity(f, sel.kind, sel.id));
         ed.select(null);
       }
@@ -547,22 +577,34 @@ export function MapCanvas({ onScaleMeasured }: { onScaleMeasured: (distM: number
 
   return (
     <div ref={wrapRef} className="map-wrap" onContextMenu={(e) => e.preventDefault()} data-plan={planReady}>
-      <canvas ref={glRef} className="map-layer" style={{ width: size.w, height: size.h }} />
+      {floor && <div className="plan-paper" style={{ left: view.ox, top: view.oy, width: floor.width_m * view.scale, height: floor.depth_m * view.scale }} />}
+      <canvas key={String(software)} ref={glRef} className="map-layer" style={{ width: size.w, height: size.h }} />
       <canvas ref={ovRef} className="map-layer" style={{ width: size.w, height: size.h, cursor: cursorFor(st.tool, hover, !!drag.current) }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onWheel={onWheel}
         onPointerLeave={() => { setCursor(null); setSnapInfo(null); setHover(null); }}
         onDoubleClick={onDoubleClick} />
+      {draft.length > 0 && drag.current?.kind !== "rect" && <div className="draft-actions">
+        <button className="primary" disabled={draft.length < (POLY_TOOLS.has(st.tool) ? 3 : 2) || st.tool === "arc"} onClick={() => finishDraft(draft)}><Check size={14}/> Finish</button>
+        <button onClick={() => setDraft(draft.slice(0, -1))}>Undo point</button>
+        <button onClick={() => setDraft([])}><X size={14}/> Cancel</button>
+      </div>}
       <div className="map-hud">
-        <span>{cursorText}</span>
+        {cursorText && <span>{cursorText}</span>}
         {readout && <span className="hud-value">{readout}</span>}
-        {toolHint && <span className="hud-hint">{toolHint}</span>}
+        {st.tool !== "select" && toolHint && <span className="hud-hint">{toolHint}</span>}
       </div>
       <div className="map-zoom">
-        <button title="Zoom in" onClick={() => setView((v) => { const scale = Math.min(400, v.scale * 1.25); const f = scale / v.scale; return { scale, ox: size.w / 2 - (size.w / 2 - v.ox) * f, oy: size.h / 2 - (size.h / 2 - v.oy) * f }; })}>+</button>
-        <button title="Zoom out" onClick={() => setView((v) => { const scale = Math.max(0.5, v.scale / 1.25); const f = scale / v.scale; return { scale, ox: size.w / 2 - (size.w / 2 - v.ox) * f, oy: size.h / 2 - (size.h / 2 - v.oy) * f }; })}>−</button>
-        <button title="Fit floor" onClick={fit}>⤢</button>
+        <button title="Zoom in" onClick={() => setView((v) => { const scale = Math.min(400, v.scale * 1.25); const f = scale / v.scale; return { scale, ox: size.w / 2 - (size.w / 2 - v.ox) * f, oy: size.h / 2 - (size.h / 2 - v.oy) * f }; })}><Plus size={16}/></button>
+        <button title="Zoom out" onClick={() => setView((v) => { const scale = Math.max(0.001, v.scale / 1.25); const f = scale / v.scale; return { scale, ox: size.w / 2 - (size.w / 2 - v.ox) * f, oy: size.h / 2 - (size.h / 2 - v.oy) * f }; })}><Minus size={16}/></button>
+        <button title="Fit floor" onClick={fit}><Maximize size={15}/></button>
+        <button title="Focus mode (Z)" aria-pressed={!st.showFloors && !st.showInspector} onClick={focusMode}><Focus size={16}/></button>
+        <button title="Toggle heatmap" aria-pressed={st.view.showHeat} onClick={() => st.setView({ showHeat: !st.view.showHeat })}><Layers size={16}/></button>
+        <button title="Grid (G)" aria-pressed={st.view.showGrid} onClick={() => st.setView({ showGrid: !st.view.showGrid })}><Grid2X2 size={16}/></button>
       </div>
-      {isFallback2d && <div className="map-badge">Canvas2D fallback (WebGL2 unavailable)</div>}
+      {error ? <div className="map-badge failure" role="alert">{error} <button onClick={forceSimRecompute}>Retry heatmap</button></div>
+        : st.view.showHeat && bandSim && !bandSim.sources.length ? <div className="map-badge">No active {st.band} GHz radios</div>
+        : bandSim && bandSim.grid.res > project.settings.grid_resolution_m ? <div className="map-badge">Adaptive grid · {bandSim.grid.res} m</div> : null}
+      {isFallback2d && <span className="software-badge">Canvas 2D</span>}
     </div>
   );
 }
@@ -579,6 +621,7 @@ const TOOL_HINTS: Record<string, string> = {
   ap: "Click to place an access point",
   client: "Click to place a virtual client",
   path: "Click to draw a walking path, double-click to finish",
+  survey: "Click a survey location and record the measured RSSI in the Survey panel",
   inspect: "Click anywhere for an exact point analysis",
   select: "Click a shape's outline to add a point · drag points (shared corners move together, Ctrl detaches) · double-click or Alt+click a point to remove it · Del deletes · Space+drag pans",
 };
@@ -614,16 +657,50 @@ function entityPoints(f: Floor, kind: EntityKind, id: string): Pt[] | null {
   if (kind === "room" || kind === "zone" || kind === "obstacle" || kind === "opening") return e.polygon;
   return null;
 }
+function mountable(f: Floor, p: Pt) {
+  return p[0] >= 0 && p[1] >= 0 && p[0] <= f.width_m && p[1] <= f.depth_m &&
+    !f.zones.some(z => z.kind !== "coverage" && pointInPoly(p, z.polygon));
+}
+
 function translateEntity(f: Floor, kind: EntityKind, id: string, orig: any, dx: number, dy: number) {
   const e = findEntity(f, kind, id);
   if (!e) return;
   const mv = (p: Pt): Pt => [Math.round((p[0] + dx) * 100) / 100, Math.round((p[1] + dy) * 100) / 100];
-  if (kind === "ap" || kind === "client") { e.x = mv([orig.x, orig.y])[0]; e.y = mv([orig.x, orig.y])[1]; }
+  if (kind === "ap" || kind === "client") {
+    const target = mv([orig.x, orig.y]);
+    if (kind === "ap" && !mountable(f, target)) return;
+    [e.x, e.y] = target;
+  }
   else if (kind === "wall" || kind === "path") {
     e.points = orig.points.map(mv);
     if (kind === "wall" && orig.arc) e.arc = { ...orig.arc, cx: orig.arc.cx + dx, cy: orig.arc.cy + dy };
   } else e.polygon = orig.polygon.map(mv);
 }
+export function duplicateSelection() {
+  const st = useEditor.getState();
+  const sel = st.selection, floor = currentFloor(st);
+  if (!sel || !floor || !st.project) return;
+  const source = findEntity(floor, sel.kind, sel.id);
+  if (!source) return;
+  const copy = structuredClone(source);
+  copy.id = uid(sel.kind + "_");
+  let offset: Pt = [1, 1];
+  if (sel.kind === "ap") {
+    const candidate = [[1, 1], [-1, 1], [1, -1], [-1, -1], [0.5, 0], [-0.5, 0]].find(([x, y]) =>
+      mountable(floor, [source.x + x, source.y + y]) &&
+      !floor.aps.some(ap => Math.hypot(ap.x - source.x - x, ap.y - source.y - y) < 0.4));
+    if (!candidate) { st.notify("info", "No open space nearby to duplicate this AP."); return; }
+    offset = [candidate[0], candidate[1]];
+    copy.name = nextApName(st.project, floor);
+    copy.locked = false;
+  } else if (copy.name) copy.name += " copy";
+  st.mutateFloor(f => {
+    listFor(f, sel.kind).push(copy);
+    translateEntity(f, sel.kind, copy.id, source, ...offset);
+  });
+  useEditor.setState({ selection: { kind: sel.kind, id: copy.id }, tool: "select" });
+}
+
 export function removeEntity(f: Floor, kind: EntityKind, id: string) {
   const key = { ap: "aps", wall: "walls", room: "rooms", zone: "zones", obstacle: "obstacles", opening: "openings", client: "clients", path: "paths" }[kind] as keyof Floor;
   (f as any)[key] = (f as any)[key].filter((x: any) => x.id !== id);
@@ -658,8 +735,19 @@ function drawOverlay(ctx: CanvasRenderingContext2D, o: OverlayCtx) {
     const step = niceStep(view.scale, project.units, 60);
     ctx.strokeStyle = "rgba(100,116,139,0.18)";
     ctx.beginPath();
-    for (let x = 0; x <= floor.width_m; x += step) { const [a, b] = S([x, 0]); ctx.moveTo(a, b); ctx.lineTo(a, b + floor.depth_m * view.scale); }
-    for (let y = 0; y <= floor.depth_m; y += step) { const [a, b] = S([0, y]); ctx.moveTo(a, b); ctx.lineTo(a + floor.width_m * view.scale, b); }
+    // A zoomed-in campus may span thousands of grid lines outside the viewport.
+    const pitch = step * view.scale;
+    const right = Math.min(o.size.w, ex + floor.width_m * view.scale);
+    const bottom = Math.min(o.size.h, ey + floor.depth_m * view.scale);
+    const left = Math.max(0, ex), top = Math.max(0, ey);
+    if (right >= left && bottom >= top && pitch > 0) {
+      for (let x = ex + Math.ceil((left - ex) / pitch) * pitch; x <= right; x += pitch) {
+        ctx.moveTo(x, top); ctx.lineTo(x, bottom);
+      }
+      for (let y = ey + Math.ceil((top - ey) / pitch) * pitch; y <= bottom; y += pitch) {
+        ctx.moveTo(left, y); ctx.lineTo(right, y);
+      }
+    }
     ctx.stroke();
   }
 
@@ -697,7 +785,8 @@ function drawOverlay(ctx: CanvasRenderingContext2D, o: OverlayCtx) {
       if (vo.showLabels) {
         const x0 = Math.min(...r.polygon.map((q) => q[0])), y0 = Math.min(...r.polygon.map((q) => q[1]));
         const [lx, ly] = S([x0, y0]);
-        label(ctx, [lx + 6, ly + 12], `${r.name} · ${Math.round(r.people * r.devices_per_person)} clients`, "#1e3a8a", "left");
+        const roomWidth = (Math.max(...r.polygon.map(q => q[0])) - x0) * view.scale;
+        if (roomWidth > 85) label(ctx, [lx + 6, ly + 12], roomWidth > 200 ? `${r.name} · ${Math.round(r.people * r.devices_per_person)} clients` : r.name, "#1e3a8a", "left");
       }
     }
   }
@@ -795,7 +884,7 @@ function drawOverlay(ctx: CanvasRenderingContext2D, o: OverlayCtx) {
     for (const a of floor.aps) {
       const [x, y] = S([a.x, a.y]);
       const model = lib.models.get(a.model_id);
-      const radio = a.radios.find((r) => r.band === st.band && r.enabled);
+      const radio = a.radios.find((r) => r.band === st.band && r.enabled && r.mode === "access");
       const directional = model && model.mounting === "wall";
       if (directional || a.azimuth_deg) {
         const ang = (a.azimuth_deg * Math.PI) / 180;
@@ -808,22 +897,36 @@ function drawOverlay(ctx: CanvasRenderingContext2D, o: OverlayCtx) {
       }
       ctx.beginPath();
       ctx.arc(x, y, 9, 0, Math.PI * 2);
-      ctx.fillStyle = radio ? "#ff6a00" : "#9ca3af";
+      ctx.fillStyle = radio ? "#16365a" : "#8796a6";
       ctx.fill();
       ctx.lineWidth = sel?.id === a.id ? 3 : 1.5;
-      ctx.strokeStyle = sel?.id === a.id ? "#0ea5e9" : "#1f2937";
+      ctx.strokeStyle = sel?.id === a.id ? "#ff8a28" : "#ffffff";
       ctx.stroke();
       ctx.fillStyle = "#fff";
       ctx.font = "bold 8px system-ui";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(a.model_id.replace("AP-", ""), x, y + 0.5);
+      ctx.fillText(radio ? String(radio.channel) : "–", x, y + 0.5);
       if (a.locked) { ctx.fillStyle = "#1f2937"; ctx.fillRect(x + 6, y - 11, 5, 5); }
       if (vo.showLabels) {
         ctx.textAlign = "left";
-        label(ctx, [x + 13, y - 2], `${a.name}${radio ? `  ${radio.channel}/${radio.width} · ${radio.tx_power_dbm}dBm` : ""}`, "#111827", "left");
+        const detailed = sel?.id === a.id || o.hover?.id === a.id || view.scale > 32;
+        if (detailed || view.scale > 5) label(ctx, [x, y + 19], detailed
+          ? `${a.name} · ${a.model_id}${radio ? ` · ${radio.width} MHz · ${radio.tx_power_dbm} dBm` : ""}`
+          : a.name, "#102c4c");
       }
     }
+  }
+  if (st.tool === "ap" && o.cursor) {
+    const [x, y] = S(o.cursor);
+    ctx.beginPath();
+    ctx.arc(x, y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = mountable(floor, o.cursor) ? "#1261bea0" : "#c6373090";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "white";
+    ctx.stroke();
+    label(ctx, [x, y + 22], st.toolOpts.apModelId, "#102c4c");
   }
   // hover highlight (select tool)
   const hv = o.hover;
@@ -978,6 +1081,14 @@ function drawOverlay(ctx: CanvasRenderingContext2D, o: OverlayCtx) {
         ctx.textBaseline = "bottom";
         ctx.fillText(name, x + 9, y - 6);
       }
+    }
+  }
+  if (st.tool === "survey") {
+    for (const r of floor.readings ?? []) if (r.band === st.band) {
+      const [x,y] = S([r.x,r.y]);
+      ctx.beginPath(); ctx.arc(x,y,5,0,2*Math.PI); ctx.fillStyle="#f97316"; ctx.fill();
+      ctx.strokeStyle="#fff"; ctx.lineWidth=2; ctx.stroke();
+      label(ctx,[x,y-15],String(+r.rssi.toFixed(1))+" dBm","#84370e");
     }
   }
   if (st.inspect) {

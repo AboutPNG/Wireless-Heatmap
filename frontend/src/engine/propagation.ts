@@ -36,6 +36,7 @@ export interface FloorInfo {
 }
 
 export interface RadioSource {
+  eht?: boolean; hemisphere?: number[][];
   key: string; apId: string; apName: string; modelId: string; slot: number; band: Band;
   channel: number; width: number; centerMhz: number; floorIndex: number; floorId: string;
   x: number; y: number; z: number; lx: number; ly: number;
@@ -240,6 +241,7 @@ export class Scene {
           const key = [ap.model_id, ap.x, ap.y, ap.mount_height_m, ap.azimuth_deg, ap.downtilt_deg, r.band, r.channel,
             r.width, tx, gain, f.id, info.ox, info.oy, info.elevation, patternSig(h, v)].join("|");
           out.push({
+            eht: model.standard === "be", hemisphere: model.patterns?.[r.band]?.hemisphere,
             key, apId: ap.id, apName: ap.name, modelId: ap.model_id, slot: r.slot, band: r.band, channel: r.channel,
             width: r.width, centerMhz: chn.radioCenterMhz(r.band, r.channel, r.width), floorIndex: fi, floorId: f.id,
             x: ap.x + info.ox, y: ap.y + info.oy, z: info.elevation + ap.mount_height_m, lx: ap.x, ly: ap.y,
@@ -394,6 +396,16 @@ export class PropagationEngine {
     let az = (Math.atan2(dy, dx) * DEG - src.azimuth) % 360;
     if (az < 0) az += 360;
     const el = Math.min(90, Math.max(-90, Math.atan2(dz, d2) * DEG + src.downtilt));
+    const grid = src.hemisphere;
+    if (grid) {
+      const u = az / 5, t = Math.min(18, (90 + el) / 5);
+      const i = Math.floor(u), j = Math.floor(t), x = u-i, y = t-j;
+      const a = grid[j], b = grid[Math.min(18, j+1)], l = i%72, r = (i+1)%72;
+      const front = (a[l]*(1-x)+a[r]*x)*(1-y) + (b[l]*(1-x)+b[r]*x)*y;
+      const blend = Math.min(1, Math.max(0, el/15));
+      const back = interpArr(src.patternV, el+90, false);
+      return src.gainPeak - (front*(1-blend) + back*blend);
+    }
     const h = src.patternH.length ? interpArr(src.patternH, az * (src.patternH.length / 360), true) : 0;
     const v = src.patternV.length ? interpArr(src.patternV, (el + 90) * ((src.patternV.length - 1) / 180), false) : 0;
     return src.gainPeak - Math.min(h + v, MAX_ATT_DB);
@@ -456,7 +468,9 @@ export class PropagationEngine {
     const vl = this.scene.volumes.length ? this.volumeLoss(src.x, src.y, src.z, px, py, pz, d3, [src.floorIndex, rxFloor], band) : 0;
     const fl = this.floorLoss(src, rxFloor, px, py, pz, band);
     const pDirect = src.txDbm + gain - pl - wl - vl - fl;
-    if (!prep.hybrid) return pDirect;
+    const fit = this.s.calibration?.[band];
+    const correction = fit ? Math.max(-15, Math.min(15, fit.offset_db + fit.slope_db * Math.log10(Math.max(1,d3)/10))) : 0;
+    if (!prep.hybrid) return pDirect + correction;
 
     let pDom = pDirect;
     if (this.s.diffraction && wl >= 6.0) {
@@ -498,7 +512,7 @@ export class PropagationEngine {
         total += lin(src.txDbm + g - this.distanceLoss(l3, f, band) - r.refl - leg1 - leg2);
       }
     }
-    return db(total);
+    return db(total) + correction;
   }
 
   /** RSSI (dBm, 0 dBi reference receiver) at world-coordinate points on floor rxFloor. */
@@ -535,7 +549,7 @@ export class PropagationEngine {
 /** Hash of everything (besides the radio itself) that changes a radio's grid. */
 export function sceneSignature(project: Project, floorIds?: string[]): string {
   const s = project.settings;
-  const rfSettings = [s.model, s.environment, s.n1, s.n2, s.breakpoint_m, s.reflections, s.diffraction,
+  const rfSettings = [s.calibration, s.model, s.environment, s.n1, s.n2, s.breakpoint_m, s.reflections, s.diffraction,
     s.max_reflectors, s.max_corners, s.reflector_max_loss_db, s.angle_dependent_wall_loss, s.rx_height_m, s.max_range_m];
   const floors = project.floors
     .filter((f) => !floorIds || floorIds.includes(f.id))

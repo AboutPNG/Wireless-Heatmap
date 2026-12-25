@@ -5,7 +5,7 @@ import numpy as np
 
 from ..rf import phy
 from ..rf.geometry import points_in_polygon, polygon_area
-from .simulation import FloorSimulation, SimContext, s_overhead
+from .simulation import FloorSimulation, SimContext, link_rates, s_overhead
 
 BAND_PREF = ("6", "5", "2.4")
 BAND_MIN_RSSI = {"6": -70.0, "5": -75.0, "2.4": -82.0}
@@ -45,19 +45,7 @@ def client_link(sim: FloorSimulation, client: dict, idx: np.ndarray, settings):
     rssi = sim.metrics["rssi"][idx].astype(np.float64) + client.get("antenna_gain_dbi", 0.0)
     nf_delta = client.get("noise_figure_db", 7.0) - 7.0
     sinr = sim.metrics["sinr"][idx].astype(np.float64) + client.get("antenna_gain_dbi", 0.0) - nf_delta
-    widths = np.array([s.width for s in sim.sources])[best]
-    ss = np.array([s.ss for s in sim.sources])[best]
-    mcs = np.full(len(idx), -1, dtype=np.int16)
-    rate = np.zeros(len(idx))
-    for w in np.unique(widths):
-        for n_ in np.unique(ss):
-            sel = (widths == w) & (ss == n_)
-            if sel.any():
-                eff_w = int(min(w, client.get("max_width", 160)))
-                nss = int(min(n_, client.get("spatial_streams", 1)))
-                mm, rr = phy.select_mcs(sinr[sel] - settings.fade_margin_db, eff_w, nss, client.get("standard", "ax"))
-                mcs[sel] = mm
-                rate[sel] = rr
+    mcs, rate = link_rates(sim.sources, best, sinr, client, settings.fade_margin_db)
     return best, rssi, sinr, mcs, rate
 
 
@@ -186,7 +174,7 @@ def run_capacity(ctx: SimContext, floor_id: str, sims: dict[str, FloorSimulation
         if used:
             worst = max(used, key=lambda k: by_key[k]["utilization_pct"] if k in by_key else 0)
             room["grade"] = by_key[worst]["grade"] if worst in by_key else "n/a"
-            room["radios"] = [{"ap_name": by_key[k]["ap_name"], "band": by_key[k]["band"], "clients": round(v, 1)}
+            room["radios"] = [{"key": k, "ap_name": by_key[k]["ap_name"], "band": by_key[k]["band"], "clients": round(v, 1)}
                               for k, v in sorted(used.items(), key=lambda kv: -kv[1]) if k in by_key]
         else:
             room.setdefault("grade", "n/a")

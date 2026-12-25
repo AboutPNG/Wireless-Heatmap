@@ -5,8 +5,8 @@ const SNR_REQ = LIBRARY.mcs_snr_req_db;
 const LINK_SIGMA_DB = 3.0;
 
 export function normWidth(w: number) {
-  for (const x of [20, 40, 80, 160]) if (w <= x) return x;
-  return 160;
+  for (const x of [20, 40, 80, 160, 320]) if (w <= x) return x;
+  return 320;
 }
 
 /** Returns [mcs, rateMbps]; mcs = -1 means no link. */
@@ -18,7 +18,7 @@ export function selectMcs(sinr: number, width: number, nss: number, standard = "
   let mcs = -1;
   for (let i = 0; i <= std.max_mcs; i++) if (s >= SNR_REQ[i]) mcs = i;
   if (mcs < 0) return [-1, 0];
-  return [mcs, LIBRARY.he_rates[String(w)][mcs] * std.rate_scale * Math.max(1, nss)];
+  return [mcs, (standard === "be" ? LIBRARY.eht_rates : LIBRARY.he_rates)[String(w)][mcs] * std.rate_scale * Math.max(1, nss)];
 }
 
 // erfc approximation (W. J. Cody rational approx, |err| < 1.2e-7)

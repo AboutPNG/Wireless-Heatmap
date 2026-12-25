@@ -7,7 +7,7 @@ import * as phy from "./phy";
 import { type Grid, type PropagationEngine, type RadioSource, type Scene, pointInPolygon } from "./propagation";
 
 export const METRIC_IDS = [
-  "rssi", "snr", "sinr", "noise", "data_rate", "mcs", "cci", "aci", "coverage_count", "secondary", "channel",
+  "mlo_phy", "rssi", "snr", "sinr", "noise", "data_rate", "mcs", "cci", "aci", "coverage_count", "secondary", "channel",
   "serving", "requirements", "sticky", "floor_bleed", "utilization", "client_density", "capacity", "retries", "packet_loss",
 ] as const;
 export type MetricId = (typeof METRIC_IDS)[number];
@@ -15,8 +15,9 @@ export type MetricId = (typeof METRIC_IDS)[number];
 const FOOTPRINT_RES = 0.5;
 
 /** Cells (FOOTPRINT_RES) enclosed by walls on all four sides. Mirrors building_footprint() in backend/app/sim/simulation.py. */
-export function buildingFootprint(floor: Floor): { raster: Uint8Array; nx: number; ny: number } | null {
-  const r = FOOTPRINT_RES;
+export function buildingFootprint(floor: Floor): { raster: Uint8Array; nx: number; ny: number; res: number } | null {
+  const r = Math.max(FOOTPRINT_RES, Math.sqrt(floor.width_m * floor.depth_m / 2000000),
+    floor.width_m / 8192, floor.depth_m / 8192);
   const nx = Math.max(1, Math.ceil(floor.width_m / r));
   const ny = Math.max(1, Math.ceil(floor.depth_m / r));
   const segs: [number[], number[]][] = [];
@@ -52,7 +53,7 @@ export function buildingFootprint(floor: Floor): { raster: Uint8Array; nx: numbe
     for (let y = 0; y < ny; y++) { u |= wall[y * nx + x]; if (!u) raster[y * nx + x] = 0; }
     for (let y = ny - 1; y >= 0; y--) { dd |= wall[y * nx + x]; if (!dd) raster[y * nx + x] = 0; }
   }
-  return { raster, nx, ny };
+  return { raster, nx, ny, res: r };
 }
 
 /**
@@ -69,7 +70,7 @@ export function coverageMask(floor: Floor, px: ArrayLike<number>, py: ArrayLike<
     const fp = buildingFootprint(floor);
     if (!fp) mask.fill(1);
     else for (let i = 0; i < n; i++) {
-      const ix = Math.floor(px[i] / FOOTPRINT_RES), iy = Math.floor(py[i] / FOOTPRINT_RES);
+      const ix = Math.floor(px[i] / fp.res), iy = Math.floor(py[i] / fp.res);
       mask[i] = ix >= 0 && ix < fp.nx && iy >= 0 && iy < fp.ny ? fp.raster[iy * fp.nx + ix] : 0;
     }
     const rooms = floor.rooms.filter((r) => r.polygon.length >= 3);
@@ -196,7 +197,7 @@ export class FloorSim {
       if (nAp < 2) second = -120;
       const src = sources[b];
       const nss = Math.min(src.ss, 2);
-      const [mcs, rate] = phy.selectMcs(sinr - s.fade_margin_db, src.width, nss, "ax");
+      const [mcs, rate] = phy.selectMcs(sinr - s.fade_margin_db, src.width, nss, src.eht && s.reference_phy !== "ax" ? "be" : "ax");
       let fail = 0;
       if (this.mask[p]) {
         if (rssi < minRssi) fail |= 1;
@@ -323,7 +324,7 @@ export function clientRate(sim: FloorSim, client: ClientProfile, p: number, fade
   const sinr = sim.metrics.sinr[p] + (client.antenna_gain_dbi ?? 0) - nfDelta;
   const width = Math.min(src.width, client.max_width ?? 160);
   const nss = Math.min(src.ss, client.spatial_streams ?? 1);
-  const [mcs, rate] = phy.selectMcs(sinr - fade, width, nss, client.standard ?? "ax");
+  const [mcs, rate] = phy.selectMcs(sinr - fade, width, nss, client.standard === "be" && !src.eht ? "ax" : client.standard);
   return { b, src, sinr, mcs, rate };
 }
 
@@ -522,6 +523,7 @@ export function simulateClients(project: Project, sims: Partial<Record<Band, Flo
 
 // ------------------------------------------------------------------ point inspector (exact)
 export interface PointBand {
+  standard: string;
   band: Band; supported: boolean; serving: RadioSource; rssi: number; noise: number; snr: number; sinr: number; mcs: number;
   modulation: string; phy_mbps: number; nss: number; width: number; cci: number; retry_pct: number; loss_pct: number;
   uplink_rssi: number; candidates: { src: RadioSource; rssi: number; delta: number }[];
@@ -548,14 +550,15 @@ export function inspectPoint(engine: PropagationEngine, project: Project, floorI
     const rssi = p[b] + gain;
     const snr = rssi - nf - nfDelta;
     const sinr = rssi - dbv(lin(nf) + interf) - nfDelta;
-    const width = Math.min(srv.width, client.max_width);
+    const standard = client.standard === "be" && !srv.eht ? "ax" : client.standard;
+    const width = Math.min(srv.width, client.max_width, standard === "be" ? 320 : standard === "n" ? 40 : 160);
     const nss = Math.min(srv.ss, client.spatial_streams);
-    const [mcs, rate] = phy.selectMcs(sinr - s.fade_margin_db, width, nss, client.standard);
+    const [mcs, rate] = phy.selectMcs(sinr - s.fade_margin_db, width, nss, standard);
     const cci = srcs.filter((o, j) => j !== b && o.channel === srv.channel && p[j] >= s.cca_threshold_dbm).length;
     const retry = phy.retryProbability(phy.linkPer(sinr, mcs), cci);
     const order = p.map((v, k) => [v, k]).sort((a, bb) => bb[0] - a[0]);
     out.push({
-      band, supported: client.bands.includes(band), serving: srv, rssi, noise: nf, snr, sinr, mcs,
+      band, standard, supported: client.bands.includes(band), serving: srv, rssi, noise: nf, snr, sinr, mcs,
       modulation: mcs >= 0 ? modulations[mcs] : "no link", phy_mbps: rate, nss, width, cci, retry_pct: retry * 100,
       loss_pct: phy.packetLoss(retry) * 100, uplink_rssi: p[b] - srv.txDbm + (client.tx_power_dbm[band] ?? 15) + gain,
       candidates: order.filter(([, k]) => k !== b).slice(0, 7).filter(([v]) => v + gain >= -80).map(([v, k]) => ({ src: srcs[k], rssi: v + gain, delta: v - p[b] })),

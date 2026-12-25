@@ -7,7 +7,7 @@ import { polygonArea } from "../lib/geometry";
 import { fmtArea, fmtLen } from "../lib/units";
 import { currentFloor, useEditor } from "../store/editor";
 import type { AccessPoint, Band, Radio } from "../types/project";
-import { findEntity, removeEntity } from "./MapCanvas";
+import { duplicateSelection, findEntity, removeEntity } from "./MapCanvas";
 import { Field, Num, Pill, Select, Text, Toggle } from "./ui";
 
 export function Inspector() {
@@ -34,7 +34,8 @@ export function Inspector() {
     <div className="inspector">
       <div className="insp-head">
         <h3>{{ ap: "Access point", wall: "Wall", room: "Room", zone: "Zone", obstacle: "Obstacle", opening: "Floor opening", client: "Virtual client", path: "Walk path" }[sel.kind]}</h3>
-        <button className="small danger" onClick={del}>Delete</button>
+        <div className="row"><button className="small" onClick={duplicateSelection} title="Duplicate (Ctrl+D)">Duplicate</button>
+          <button className="small danger" disabled={sel.kind === "ap" && ent.locked} onClick={del}>Delete</button></div>
       </div>
       {sel.kind === "ap" && <ApEditor ap={ent} upd={upd} lib={lib} domain={p.regulatory_domain} />}
       {sel.kind === "wall" && (
@@ -139,7 +140,7 @@ function ApEditor({ ap, upd, lib, domain }: { ap: AccessPoint; upd: (fn: (a: Acc
         <Field label="Name"><Text value={ap.name} onChange={(v) => upd((a) => { a.name = v; })} /></Field>
         <Field label="Model">
           <Select value={ap.model_id} onChange={(v) => upd((a) => { a.model_id = v; a.radios = defaultRadios(lib, v, domain); a.mounting = lib.model(v).mounting; })}
-            options={[...lib.models.values()].map((m) => ({ value: m.id, label: m.id }))} />
+            options={[...lib.models.values()].map((m) => ({ value: m.id, label: [m.vendor, m.id].filter(Boolean).join(" ") }))} />
         </Field>
       </div>
       {model && (
@@ -200,7 +201,7 @@ function RadioEditor({ r, slot, domain, maxTx, gain, upd }: { r: Radio; slot: an
         </Field>
         <Field label="Tx (dBm)"><Num value={r.tx_power_dbm} step={1} min={0} max={30} onChange={(v) => upd((x) => { x.tx_power_dbm = v; })} /></Field>
       </div>
-      <p className="muted small">EIRP {(eff + gain).toFixed(1)} dBm (cap {eirpCap.toFixed(1)}){eff < r.tx_power_dbm ? ` · limited to ${eff.toFixed(1)} dBm conducted` : ""} · block {chn.bondedBlock(r.band, r.channel, r.width)[0].join(",")}</p>
+      <p className="muted small">EIRP {(eff + gain).toFixed(1)} dBm (cap {eirpCap.toFixed(1)}){eff < r.tx_power_dbm ? ` · limited to ${eff.toFixed(1)} dBm conducted` : ""} · centre {chn.radioCenterMhz(r.band, r.channel, r.width)} MHz · block {chn.bondedBlock(r.band, r.channel, r.width)[0].join(",")}</p>
     </div>
   );
 }

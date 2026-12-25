@@ -3,24 +3,44 @@ import { ResolvedLibrary } from "../engine/library";
 import { useEditor, type Tool } from "../store/editor";
 import { Select } from "./ui";
 
-const TOOLS: { id: Tool; label: string; icon: string; key?: string }[] = [
-  { id: "select", label: "Select / move", icon: "⬚", key: "V" },
-  { id: "pan", label: "Pan", icon: "✋", key: "H" },
-  { id: "scale", label: "Set scale", icon: "📏" },
-  { id: "measure", label: "Measure", icon: "↔", key: "M" },
-  { id: "wall", label: "Wall", icon: "▬", key: "W" },
-  { id: "arc", label: "Curved wall", icon: "◠" },
-  { id: "obstacle", label: "Obstacle / attenuation zone", icon: "▩" },
-  { id: "room", label: "Room (capacity)", icon: "▢", key: "O" },
-  { id: "zone", label: "Coverage / exclusion zone", icon: "⬡" },
-  { id: "opening", label: "Atrium / stairwell", icon: "◌" },
-  { id: "ap", label: "Place AP", icon: "◉", key: "A" },
-  { id: "client", label: "Virtual client", icon: "•" },
-  { id: "path", label: "Roaming walk path", icon: "⤳" },
-  { id: "inspect", label: "Point analysis", icon: "⌖", key: "I" },
+import { MousePointer2, Hand, Scaling, Ruler, BrickWall, Spline, Box, Square, Pentagon, Scan, Radio, Smartphone, Route, Crosshair, MapPin, type LucideIcon } from "lucide-react";
+
+const TOOLS: { id: Tool; label: string; icon: LucideIcon; key?: string }[] = [
+  { id: "select", label: "Select", icon: MousePointer2, key: "V" },
+  { id: "pan", label: "Pan", icon: Hand, key: "H" },
+  { id: "ap", label: "Place AP", icon: Radio, key: "A" },
+  { id: "inspect", label: "Inspect", icon: Crosshair, key: "I" },
+  { id: "survey", label: "Survey", icon: MapPin },
+  { id: "wall", label: "Wall", icon: BrickWall, key: "W" },
+  { id: "room", label: "Room", icon: Square, key: "O" },
+  { id: "arc", label: "Curve", icon: Spline },
+  { id: "obstacle", label: "Obstacle", icon: Box },
+  { id: "zone", label: "Zone", icon: Pentagon },
+  { id: "opening", label: "Opening", icon: Scan },
+  { id: "scale", label: "Set scale", icon: Scaling },
+  { id: "measure", label: "Measure", icon: Ruler, key: "M" },
+  { id: "client", label: "Client", icon: Smartphone },
+  { id: "path", label: "Path", icon: Route },
 ];
 
 export function Toolbar() {
+  const st = useEditor();
+  const t = st.tool;
+  return (
+    <aside className="toolbar">
+      <div className="tool-grid">
+        {TOOLS.map((x) => (
+          <button key={x.id} className={`tool ${t === x.id ? "active" : ""}`} title={`${x.label}${x.key ? ` (${x.key})` : ""}`}
+            aria-pressed={t === x.id} aria-label={x.label} onClick={() => x.id === "survey" ? useEditor.setState({ tool: "survey", showInspector: true, selection: null }) : st.set("tool", x.id)}>
+            <x.icon size={18}/><span>{x.label}</span>
+          </button>
+        ))}
+      </div>
+    </aside>
+  );
+}
+
+export function ToolOptionsBar() {
   const st = useEditor();
   const project = st.project!;
   const t = st.tool;
@@ -30,17 +50,9 @@ export function Toolbar() {
   const availMats = uniqMats.filter((m) => m.kind !== "floor" && (t === "obstacle" || !m.per_meter));
   const activeMatId = availMats.some((m) => m.id === o.materialId) ? o.materialId : (availMats.find((m) => m.id === "drywall")?.id ?? availMats[0]?.id ?? "drywall");
   return (
-    <aside className="toolbar">
-      <div className="tool-grid">
-        {TOOLS.map((x) => (
-          <button key={x.id} className={`tool ${t === x.id ? "active" : ""}`} title={`${x.label}${x.key ? ` (${x.key})` : ""}`}
-            aria-label={x.label} onClick={() => st.set("tool", x.id)}>
-            <span>{x.icon}</span>
-          </button>
-        ))}
-      </div>
       <div className="tool-opts">
         <div className="tool-name">{TOOLS.find((x) => x.id === t)?.label}</div>
+        {t === "select" && <span className="muted small">Drag to move · Space to pan · F to fit · Z for focus</span>}
         {(t === "wall" || t === "arc" || t === "obstacle") && (
           <>
             <label>Material</label>
@@ -73,7 +85,7 @@ export function Toolbar() {
           <>
             <label>AP model</label>
             <Select value={o.apModelId} onChange={(v) => st.setToolOpts({ apModelId: v })}
-              options={[...lib.models.values()].map((m) => ({ value: m.id, label: `${m.id} · ${m.wifi.split(" ")[0]} ${m.wifi.split(" ")[1] ?? ""}${m.verified ? "" : " (unverified)"}` }))} />
+              options={[...lib.models.values()].map((m) => ({ value: m.id, label: `${m.vendor ?? ""} ${m.id} · ${m.wifi.split(" ")[0]} ${m.wifi.split(" ")[1] ?? ""}${m.verified ? "" : " (unverified)"}` }))} />
           </>
         )}
         {t === "client" && (
@@ -91,6 +103,5 @@ export function Toolbar() {
             <input type="checkbox" checked={o.orthoSnap} onChange={(e) => st.setToolOpts({ orthoSnap: e.target.checked })} /> 45° angles</label>
         )}
       </div>
-    </aside>
   );
 }

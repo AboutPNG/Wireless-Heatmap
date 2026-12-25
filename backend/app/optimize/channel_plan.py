@@ -24,30 +24,42 @@ import random
 import numpy as np
 
 from ..rf import channels as chn
-from ..sim.simulation import SimContext
+from ..sim.simulation import SimContext, coverage_mask
 
-WIDTH_GAIN = {20: 1.0, 40: 2.0, 80: 4.0, 160: 8.0}
+WIDTH_GAIN = {20: 1.0, 40: 2.0, 80: 4.0, 160: 8.0, 320: 16.0}
 SNR_PENALTY_PER_DOUBLING = 0.85
 
 
-def _interference_graph(ctx: SimContext, band: str, res: float):
+def _interference_graph(ctx: SimContext, band: str, res: float, fixed_ids=frozenset()):
     radios = ctx.scene.radio_sources(band)
-    keys = [r.key for r in radios]
-    index = {k: i for i, k in enumerate(keys)}
+    # Placement changes just one floor. Only evaluate receivers that could
+    # hear a movable AP, while retaining all their potential interferers.
+    floors = ctx.scene.floors_sorted
+    span = ctx.project.settings.floor_bleed_floors
+    if fixed_ids:
+        moving = {r.floor_index for r in radios if r.ap_id not in fixed_ids}
+        receivers = {j for i in moving for j in range(max(0, i-span), min(len(floors), i+span+1))}
+        floors = [f for i, f in enumerate(floors) if i in receivers]
+        radios = [r for r in radios if any(abs(i-r.floor_index) <= span for i in receivers)]
+    index = {(r.ap_id, r.slot): i for i, r in enumerate(radios)}
     R = len(radios)
     W = np.zeros((R, R))
     area = np.zeros(R)
     cca = ctx.project.settings.cca_threshold_dbm
-    for f in ctx.scene.floors_sorted:
-        sim = ctx.floor_sim(f.id, band, res)
-        if not sim.sources:
+    for f in floors:
+        # Channel assignment only needs the strongest radio and CCA, not
+        # all twenty simulation metrics and their interference matrices.
+        fi = ctx.scene.floor_index[f.id]
+        sources = [r for r in radios if abs(r.floor_index - fi) <= span]
+        if not sources:
             continue
+        grid = ctx.grid(f.id, res)
         cell = res * res
-        mask = sim.mask
-        P = sim.P[:, mask]
-        best = sim.best[mask]
+        mask = coverage_mask(f, grid)
+        P = ctx.radio_grids(sources, grid)[:, mask]
+        best = np.argmax(P, axis=0)
         heard = P >= cca
-        loc = [index[s.key] for s in sim.sources]
+        loc = [index[s.ap_id, s.slot] for s in sources]
         for a, gi in enumerate(loc):
             served = best == a
             if not served.any():
@@ -87,10 +99,12 @@ def _assign(band, W, area, blocks_per_radio, dfs_pen, seed, iterations):
             ovl_cache[key] = v
         return v
 
+    neighbors = [np.flatnonzero(row > 0).tolist() for row in W]
+
     def cost_of(i, blk):
         c = 0.0
-        for j in range(R):
-            if j != i and assign[j] is not None and W[i, j] > 0:
+        for j in neighbors[i]:
+            if j != i and assign[j] is not None:
                 c += W[i, j] * ovl(blk, assign[j])
         return c + dfs_pen(i, blk)
 
@@ -151,9 +165,10 @@ def _assign(band, W, area, blocks_per_radio, dfs_pen, seed, iterations):
 
 def plan_channels(project, band: str, allow_dfs: bool = True, exclude_weather: bool = True, unii4: bool = False,
                   width: int | str = "auto", exclude: list[int] | None = None, avoid_dfs_for_voice: bool = True,
-                  iterations: int = 4000, seed: int = 1, res: float = 1.0, ctx: SimContext | None = None) -> dict:
+                  iterations: int = 4000, seed: int = 1, res: float = 1.0, ctx: SimContext | None = None,
+                  fixed_ids: frozenset[str] = frozenset()) -> dict:
     ctx = ctx or SimContext(project, fidelity="fast")
-    radios, W, area = _interference_graph(ctx, band, res)
+    radios, W, area = _interference_graph(ctx, band, res, fixed_ids)
     domain = project.regulatory_domain
     if not radios:
         return {"band": band, "assignments": [], "message": "no enabled radios on this band"}
@@ -161,7 +176,8 @@ def plan_channels(project, band: str, allow_dfs: bool = True, exclude_weather: b
     if band == "2.4":
         widths = [20]
     elif width == "auto":
-        widths = [160, 80, 40, 20] if band == "6" else [80, 40, 20]
+        eht = any(r.eht and r.ap_id not in fixed_ids for r in radios)
+        widths = ([320] if eht else []) + [160, 80, 40, 20] if band == "6" else [80, 40, 20]
         if project.design_profile == "high_density":
             widths = [w for w in widths if w <= 40]
     else:
@@ -186,7 +202,7 @@ def plan_channels(project, band: str, allow_dfs: bool = True, exclude_weather: b
             if rw not in blocks_cache:
                 blocks_cache[rw] = [(p, rw) for p in chn.candidate_blocks(domain, band, rw, allow_dfs, exclude_weather,
                                                                           unii4, exclude)]
-            per_radio.append(blocks_cache[rw])
+            per_radio.append([(r.channel, r.width)] if r.ap_id in fixed_ids else blocks_cache[rw])
         if any(not b for b in per_radio):
             continue
 
@@ -250,7 +266,7 @@ def plan_channels(project, band: str, allow_dfs: bool = True, exclude_weather: b
         "conflicts": conflicts[:50],
         "dfs_radios": sum(1 for a in assignments if a["dfs"]),
     }
-    if band == "2.4":
+    if band == "2.4" and not fixed_ids:
         out["disable_recommendations"] = recommend_24_disable(ctx, res)
     return out
 

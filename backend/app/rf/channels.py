@@ -47,12 +47,16 @@ def bonded_block(band: str, primary: int, width: int) -> tuple[list[int], float]
         first = base + (idx // k) * k * 4
     else:
         idx = (primary - 1) // 4
-        first = 1 + (idx // k) * k * 4
+        # 320-1 and 320-2 overlap. Encode each centre through a
+        # canonical primary in the lower 160 MHz (last block also accepts the upper half).
+        first = 1 + (min(idx // 8, 5) * 32 if width == 320 else (idx // k) * k * 4)
     members = [first + 4 * i for i in range(k)]
     return members, first + (k - 1) * 2.0
 
 
 def block_valid(domain_id: str, band: str, primary: int, width: int, unii4: bool = False) -> bool:
+    if width == 320 and band != "6":
+        return False
     members, _ = bonded_block(band, primary, width)
     allowed = set(domain_channels(domain_id, band, unii4))
     return primary in members and all(m in allowed for m in members)
@@ -82,6 +86,8 @@ def candidate_blocks(domain_id: str, band: str, width: int, allow_dfs: bool = Tr
                      exclude: list[int] | None = None) -> list[int]:
     """Distinct bonded blocks available, returned as their preferred primary channel."""
     exclude = set(exclude or [])
+    if width == 320 and band != "6":
+        return []
     seen = set()
     out = []
     if band == "2.4":

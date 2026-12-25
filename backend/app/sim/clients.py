@@ -6,7 +6,7 @@ import numpy as np
 from ..rf import channels as chn
 from ..rf import phy
 from ..rf.geometry import points_in_polygon
-from .capacity import choose_band
+from .capacity import choose_band, client_link
 from .simulation import SimContext, radio_summary
 
 ROAM_SCAN_FLOOR = -80.0
@@ -84,23 +84,9 @@ def simulate_clients(ctx: SimContext, floor_id: str, clients: list[dict], retry_
             sm = sims[b]
             ii = sel[choice == b]
             idx = cell[ii]
-            best = sm.best[idx]
+            best, rssi, sinr, mcs, rate = client_link(sm, client, idx, s)
             gain = client.get("antenna_gain_dbi", 0.0)
-            nf_delta = client.get("noise_figure_db", 7.0) - 7.0
-            rssi = sm.metrics["rssi"][idx] + gain
-            snr = sm.metrics["snr"][idx] + gain - nf_delta
-            sinr = sm.metrics["sinr"][idx] + gain - nf_delta
-            widths = np.array([x.width for x in sm.sources])[best]
-            ss = np.array([x.ss for x in sm.sources])[best]
-            mcs = np.full(len(ii), -1)
-            rate = np.zeros(len(ii))
-            for w in np.unique(widths):
-                for k in np.unique(ss):
-                    m = (widths == w) & (ss == k)
-                    mm, rr = phy.select_mcs(sinr[m] - s.fade_margin_db, int(min(w, client.get("max_width", 160))),
-                                            int(min(k, client.get("spatial_streams", 1))), client.get("standard", "ax"))
-                    mcs[m] = mm
-                    rate[m] = rr
+            snr = sm.metrics["snr"][idx] + gain - (client.get("noise_figure_db", 7.0)-7.0)
             per = phy.link_per(sinr, mcs)
             retry = phy.retry_probability(per, sm.metrics["cci"][idx], sm.metrics["client_density"][idx] * 0.5)
             tx_ap = np.array([x.tx_dbm for x in sm.sources])[best]
@@ -172,9 +158,10 @@ def inspect_point(ctx: SimContext, floor_id: str, x: float, y: float, client_typ
         rssi_c = p[b] + gain
         snr = rssi_c - nf - nf_delta
         sinr = rssi_c - 10 * np.log10(10 ** (nf / 10) + interf) - nf_delta
-        width = int(min(srv.width, client["max_width"]))
+        standard = phy.negotiate(srv.eht, client.get("standard", "ax"))
+        width = int(min(srv.width, client["max_width"], phy.STANDARDS[standard]["max_width"]))
         nss = int(min(srv.ss, client["spatial_streams"]))
-        mcs, rate = phy.select_mcs(np.array([sinr - s.fade_margin_db]), width, nss, client.get("standard", "ax"))
+        mcs, rate = phy.select_mcs(np.array([sinr - s.fade_margin_db]), width, nss, standard)
         cci = int(sum(1 for j in range(len(sources)) if j != b and sources[j].channel == srv.channel
                       and p[j] >= s.cca_threshold_dbm))
         per = float(phy.link_per(np.array([sinr]), mcs)[0])
@@ -185,6 +172,7 @@ def inspect_point(ctx: SimContext, floor_id: str, x: float, y: float, client_typ
                       floor_id=sources[j].floor_id)
                  for j in order if j != b and p[j] + gain >= ROAM_SCAN_FLOOR][:7]
         result["bands"][band] = {
+            "standard": standard,
             "supported_by_client": band in client["bands"],
             "serving": dict(radio_summary(srv), rssi=round(float(rssi_c), 1)),
             "rssi": round(float(rssi_c), 1),
@@ -203,4 +191,10 @@ def inspect_point(ctx: SimContext, floor_id: str, x: float, y: float, client_typ
             "roaming_candidates": cands,
             "meets": {"rssi": bool(rssi_c >= req["min_rssi"]), "snr": bool(snr >= req["min_snr"])},
         }
+    a, b = result["bands"].get("5"), result["bands"].get("6")
+    if (client.get("mlo") == "str" and a and b and
+            all(x["standard"] == "be" and x["supported_by_client"] and x["phy_mbps"] > 0 for x in (a, b))
+            and a["serving"]["ap_id"] == b["serving"]["ap_id"]):
+        result["mlo"] = {"mode": "STR", "ap_id": a["serving"]["ap_id"], "bands": ["5", "6"],
+                         "phy_mbps": round(a["phy_mbps"] + b["phy_mbps"], 1)}
     return result

@@ -123,7 +123,11 @@ def requirement_rows(req: dict) -> list[list[str]]:
 
 def assumptions_rows(project) -> list[list[str]]:
     s = project.settings
-    return [["Propagation model", s.model], ["Environment", s.environment],
+    calibration = [f"{b} GHz {fit.offset_db:+.1f} dB at 10 m, {fit.slope_db:+.1f} dB/decade ({fit.count} points)"
+                   for b, fit in s.calibration.items()]
+    return [["RF calibration", ", ".join(calibration) or "None"],
+            ["Reference PHY", f"802.11{s.reference_phy}, 2 streams"],
+            ["Propagation model", s.model], ["Environment", s.environment],
             ["Reflections / diffraction", f"{'on' if s.reflections else 'off'} / {'on' if s.diffraction else 'off'}"],
             ["Client height", f"{s.rx_height_m} m"], ["Grid resolution", f"{s.grid_resolution_m} m"],
             ["Noise floor (20 MHz)", ", ".join(f"{b}: {v} dBm" for b, v in s.noise_floor_20mhz.items())],
@@ -169,12 +173,12 @@ def to_pdf(d: ReportData) -> bytes:
     buf = io.BytesIO()
     page = landscape(A4)
     doc = SimpleDocTemplate(buf, pagesize=page, leftMargin=14 * mm, rightMargin=14 * mm, topMargin=16 * mm,
-                            bottomMargin=14 * mm, title=f"{p.name} – Wireless Design Report",
+                            bottomMargin=14 * mm, title=f"{p.name} – Arktic Design Report",
                             author=d.options.get("author", ""))
     ss = getSampleStyleSheet()
     h1, h2, body = ss["Heading1"], ss["Heading2"], ss["BodyText"]
     small = ParagraphStyle("small", parent=body, fontSize=8, leading=10)
-    title = ParagraphStyle("title", parent=h1, fontSize=26, leading=32, spaceAfter=12, textColor=colors.HexColor("#ff6a00"))
+    title = ParagraphStyle("title", parent=h1, fontSize=26, leading=32, spaceAfter=12, textColor=colors.HexColor("#1261be"))
     accent = colors.HexColor("#1f2937")
 
     def table(rows, header=None, widths=None, font=8):
@@ -198,7 +202,7 @@ def to_pdf(d: ReportData) -> bytes:
 
     a = d.analysis
     esc = xml_escape
-    story = [Spacer(1, 30 * mm), Paragraph("Wireless Predictive Design Report", title),
+    story = [Spacer(1, 30 * mm), Paragraph("Arktic | Predictive Wi-Fi Design", title),
              Paragraph(f"<b>{esc(p.name)}</b>", h2),
              Paragraph(f"Customer: {esc(p.customer.name or '—')} &nbsp;&nbsp; Site: {esc(p.customer.site or '—')}", body),
              Paragraph(f"Design profile: {esc(str(a['requirements'].get('name', p.design_profile)))} &nbsp;&nbsp; "
@@ -358,7 +362,7 @@ def to_docx(d: ReportData) -> bytes:
                 cells[i].text = "" if v is None else str(v)
         doc.add_paragraph()
 
-    t = doc.add_heading("Wireless Predictive Design Report", 0)
+    t = doc.add_heading("Arktic | Predictive Wi-Fi Design", 0)
     t.runs[0].font.color.rgb = RGBColor(0xFF, 0x6A, 0x00)
     doc.add_paragraph(f"{p.name}\nCustomer: {p.customer.name or '—'}   Site: {p.customer.site or '—'}\n"
                       f"Design profile: {a['requirements'].get('name', p.design_profile)}   Domain: {p.regulatory_domain}"
@@ -454,7 +458,7 @@ def to_xlsx(d: ReportData) -> bytes:
         return ws
 
     a = d.analysis
-    sheet("Summary", ["Metric", "Value"], kpi_rows(a) + [["", ""]] + requirement_rows(a["requirements"]), first=True)
+    sheet("Summary", ["Metric", "Value"], [["Prepared with", "Arktic"]] + kpi_rows(a) + [["", ""]] + requirement_rows(a["requirements"]), first=True)
     sheet("BOM", ["Model", "Quantity"], bom_rows(d.inventory))
     rows = []
     for ap in d.inventory:

@@ -121,6 +121,8 @@ class RadioSource:
     downtilt: float
     ss: int
     enabled: bool
+    eht: bool = False
+    hemisphere: np.ndarray | None = None
 
 
 @dataclass
@@ -271,7 +273,8 @@ class Scene:
                         x=ap.x + info.ox, y=ap.y + info.oy, z=info.elevation + ap.mount_height_m, lx=ap.x, ly=ap.y,
                         tx_dbm=tx, eirp_dbm=tx + gain, gain_peak=gain, pattern_h=h, pattern_v=v,
                         azimuth=ap.azimuth_deg, downtilt=ap.downtilt_deg,
-                        ss=self.lib.radio_ss(ap.model_id, r.slot, r.band), enabled=r.enabled))
+                        ss=self.lib.radio_ss(ap.model_id, r.slot, r.band), enabled=r.enabled,
+                        eht=model.get("standard") == "be", hemisphere=self.lib.hemisphere(ap.model_id, r.band)))
         return out
 
 
@@ -425,6 +428,21 @@ class PropagationEngine:
         az = (np.degrees(np.arctan2(dy, dx)) - src.azimuth) % 360.0
         el = np.clip(np.degrees(np.arctan2(dz, d2)) + src.downtilt, -90.0, 90.0)
         ph, pv = src.pattern_h, src.pattern_v
+        if src.hemisphere is not None:
+            # Interpolate measured 5-degree samples across the azimuth seam.
+            grid = src.hemisphere
+            u, t = az / 5, np.minimum(18, (el+90)/5)
+            col, row = np.floor(u).astype(int), np.floor(t).astype(int)
+            frac = u - col
+
+            def sample(r):
+                return grid[r, col % 72]*(1-frac) + grid[r, (col+1) % 72]*frac
+
+            front = sample(row)*(1-(t-row)) + sample(np.minimum(18, row+1))*(t-row)
+            # Back hemisphere is modelled. Blend at the horizon to avoid a seam.
+            blend = np.clip(el / 15, 0, 1)
+            back = np.interp(el + 90, _EL_AXIS, pv)
+            return src.gain_peak - (front*(1-blend) + back*blend)
         if ph.size == 0:
             h = 0.0
         elif ph.size == 360:
@@ -470,10 +488,14 @@ class PropagationEngine:
         vl = self.volume_loss(src.x, src.y, src.z, pxi, pyi, pz, d3i, floors, band) if self.scene.volumes else 0.0
         fl = self.floor_loss(src, rx_floor, pxi, pyi, pz, band)
         p_direct = src.tx_dbm + gain - pl - wl - vl - fl
+        fit = self.s.calibration.get(band)
+        correction = 0.0
+        if fit:
+            correction = np.clip(fit.offset_db + fit.slope_db * np.log10(np.maximum(1, d3i)/10), -15, 15)
 
         hybrid = self.s.model == "hybrid" and fidelity == "full" and rx_floor == src.floor_index
         if not hybrid:
-            result[idx] = p_direct
+            result[idx] = p_direct + correction
             return result
 
         p_dom = p_direct
@@ -482,7 +504,7 @@ class PropagationEngine:
         total = lin(p_dom)
         if self.s.reflections:
             total = total + self._reflections(src, pxi, pyi, pz, walls, band)
-        result[idx] = db(total)
+        result[idx] = db(total) + correction
         return result
 
     # ------------------------------------------------------- ray-tracing parts

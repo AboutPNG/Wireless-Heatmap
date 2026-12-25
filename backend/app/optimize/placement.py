@@ -28,10 +28,11 @@ from __future__ import annotations
 import math
 import time
 from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
-from scipy.sparse import csr_matrix, hstack, vstack, diags
+from scipy.sparse import csr_matrix, hstack, diags
 
 from ..config import settings as app_settings
 from ..rf import channels as chn
@@ -65,7 +66,7 @@ def synthetic_source(ctx: SimContext, model_id: str, band: str, floor_id: str, x
                        center_mhz=chn.radio_center_mhz(band, channel, width), floor_index=fi, floor_id=floor_id,
                        x=x + info.ox, y=y + info.oy, z=info.elevation + mount_h, lx=x, ly=y, tx_dbm=tx,
                        eirp_dbm=tx + gain, gain_peak=gain, pattern_h=h, pattern_v=v, azimuth=0.0, downtilt=0.0,
-                       ss=2, enabled=True)
+                       ss=2, enabled=True, hemisphere=lib.hemisphere(model_id, band))
 
 
 def default_radios(lib, model_id: str, tx: dict) -> list[Radio]:
@@ -81,8 +82,8 @@ def default_radios(lib, model_id: str, tx: dict) -> list[Radio]:
 
 
 def _candidates(floor, grid_mask_fn, spacing, include_rooms=True):
-    xs = np.arange(spacing / 2, floor.width_m, spacing)
-    ys = np.arange(spacing / 2, floor.depth_m, spacing)
+    xs = np.arange(min(spacing, floor.width_m) / 2, floor.width_m, spacing)
+    ys = np.arange(min(spacing, floor.depth_m) / 2, floor.depth_m, spacing)
     gx, gy = np.meshgrid(xs, ys)
     cx, cy = gx.ravel(), gy.ravel()
     room_pts = []
@@ -97,7 +98,11 @@ def _candidates(floor, grid_mask_fn, spacing, include_rooms=True):
     is_room = np.zeros(cx.shape, dtype=bool)
     if room_pts:
         is_room[-len(room_pts):] = True
+    cx, cy = np.round(cx, 2), np.round(cy, 2)
     ok = grid_mask_fn(cx, cy)
+    ok &= (cx >= 0) & (cx <= floor.width_m) & (cy >= 0) & (cy <= floor.depth_m)
+    for ap in floor.aps:
+        ok &= np.hypot(cx - ap.x, cy - ap.y) >= 0.4
     for z in floor.zones:
         if z.kind in ("exclusion", "no_ap") and len(z.polygon) >= 3:
             ok &= ~points_in_polygon(cx, cy, z.polygon)
@@ -114,16 +119,32 @@ def _candidates(floor, grid_mask_fn, spacing, include_rooms=True):
             if not keep.any():
                 break
         ok[idx] = keep
-    return cx[ok], cy[ok], is_room[ok]
+    # A room centre can coincide with a lattice point. Count it only once
+    # for dual coverage and keep the room preference.
+    sites = {}
+    for x, y, room in zip(cx[ok], cy[ok], is_room[ok]):
+        sites[round(float(x), 2), round(float(y), 2)] = room
+    points = np.asarray(list(sites)).reshape(-1, 2)
+    return points[:, 0], points[:, 1], np.asarray(list(sites.values()), dtype=bool)
 
 
-def _signal_matrix(ctx, model_id, band, floor_id, cx, cy, tx, mount_h, grid, eval_idx):
+class PlacementCancelled(Exception):
+    """The caller has retired this search."""
+
+
+def _checkpoint(stopped: Event | None):
+    if stopped is not None and stopped.is_set():
+        raise PlacementCancelled()
+
+
+def _signal_matrix(ctx, model_id, band, floor_id, cx, cy, tx, mount_h, grid, eval_idx, stopped=None):
     info = ctx.scene.floor_infos[ctx.scene.floor_index[floor_id]]
     fi = ctx.scene.floor_index[floor_id]
     gx = grid.px[eval_idx] + info.ox
     gy = grid.py[eval_idx] + info.oy
 
     def one(c):
+        _checkpoint(stopped)
         src = synthetic_source(ctx, model_id, band, floor_id, float(cx[c]), float(cy[c]), tx, mount_h)
         return ctx.engine.rssi(src, gx, gy, fi, fidelity="fast").astype(np.float32)
 
@@ -142,12 +163,15 @@ def _solve_ilp(A: np.ndarray, base: np.ndarray, k_req: np.ndarray, goal: float, 
     rows = np.packbits(A, axis=1)
     sig = np.concatenate([rows, need[:, None].astype(np.uint8)], axis=1)
     sel = coverable & ~pre_ok
-    uniq, inv, counts = np.unique(sig[sel], axis=0, return_inverse=True, return_counts=True)
+    uniq, counts = np.unique(sig[sel], axis=0, return_counts=True)
     Gs = len(uniq)
     total_w = float(G)
     required = goal * total_w - float(pre_ok.sum())
     if Gs == 0 or required <= 0:
         return np.array([], dtype=int), "trivial"
+    # HiGHS can allocate many copies of a dense constraint matrix.
+    if Gs * C > 1_000_000 or time_limit <= 0:
+        return None, "budget"
     Au = np.unpackbits(uniq[:, :-1], axis=1)[:, :C].astype(float)
     ku = uniq[:, -1].astype(float)
     w = counts.astype(float)
@@ -162,8 +186,10 @@ def _solve_ilp(A: np.ndarray, base: np.ndarray, k_req: np.ndarray, goal: float, 
         return None, f"ilp:{res.status}"
     x = np.round(res.x[:C]).astype(bool)
     gap = getattr(res, "mip_gap", None)
-    return np.nonzero(x)[0], ("optimal" if res.status == 0 else
-                              f"time limit reached, within {gap:.0%} of optimal" if gap is not None else "time limit reached")
+    status = "within tolerance" if res.status == 0 else "time limit reached"
+    if gap is not None and math.isfinite(gap):
+        status += f", gap {gap:.1%}"
+    return np.nonzero(x)[0], status
 
 
 def _greedy(A, base, k_req, goal, cost):
@@ -202,7 +228,9 @@ def _refine(R, sel, cx, cy, target, k_req, base_count, spacing, goal, deadline):
     while improved and time.time() < deadline:
         improved = False
         # removal
-        for i in list(range(len(sel))):
+        for i in range(len(sel)):
+            if time.time() >= deadline:
+                return np.asarray(sel, dtype=int), best_cov
             trial = sel[:i] + sel[i + 1:]
             sc, cov = _objective(R, np.array(trial, dtype=int), target, k_req, base_count)
             if cov >= goal - 1e-9 and cov >= best_cov - 0.005:
@@ -238,24 +266,27 @@ def _refine(R, sel, cx, cy, target, k_req, base_count, spacing, goal, deadline):
 def auto_place(project, floor_id: str, mode: str = "coverage", model_id: str = "AP-635", target_rssi: float | None = None,
                coverage_goal_pct: float | None = None, mount_height_m: float = 3.0, keep_existing: bool = True,
                max_aps: int = 400, time_limit_s: float | None = None, assign_channels: bool = True,
-               cover_no_ap_zones: bool = False) -> dict:
+               cover_no_ap_zones: bool = False, stopped: Event | None = None) -> dict:
+    _checkpoint(stopped)
     t0 = time.time()
     time_limit = time_limit_s or app_settings.optimizer_time_limit_s
-    deadline = t0 + time_limit
     mcfg = MODES.get(mode, MODES["coverage"])
     work = project.model_copy(deep=True)
     floor = work.floor(floor_id)
     existing = [ap for ap in floor.aps if keep_existing and ap.locked]
     floor.aps = list(existing)
     ctx = SimContext(work, fidelity="fast")
+    model = ctx.lib.ap_models.get(model_id)
+    if not model or not any(r["bands"][0] == "5" for r in model["radios"]):
+        return {"error": "Select an AP model with an active 5 GHz radio."}
     req = ctx.requirements()
-    target = target_rssi if target_rssi is not None else mcfg.get("target", req["min_rssi"])
+    target = target_rssi if target_rssi is not None else mcfg.get("target", -65 if mode == "voice" else req["min_rssi"])
     goal = (coverage_goal_pct if coverage_goal_pct is not None else req.get("coverage_goal_pct", 95)) / 100.0
     k = mcfg["k"] if mode in ("voice", "high_density") else 1
     band = "5"
     res = max(1.0, project.settings.grid_resolution_m * 2)
     area = floor.width_m * floor.depth_m
-    res = max(res, math.sqrt(area / 6000.0))  # cap evaluation points
+    res = max(res, math.sqrt(area / 6000.0), max(floor.width_m, floor.depth_m) / 6000)  # cap evaluation points
     grid = make_grid(floor, res)
     # No-AP zones only forbid mounting; by default they are not part of the coverage target
     mask = coverage_mask(floor, grid, exclude_no_ap=not cover_no_ap_zones)
@@ -263,7 +294,7 @@ def auto_place(project, floor_id: str, mode: str = "coverage", model_id: str = "
     if eval_idx.size == 0:
         return {"error": "no coverage area"}
     spacing = mcfg["spacing"]
-    spacing = max(spacing, math.sqrt(area / 900.0))  # cap candidate count
+    spacing = max(spacing, math.sqrt(area / 900.0), max(floor.width_m, floor.depth_m) / 900)  # cap candidate count
 
     def in_cov(x, y):
         fake = type("G", (), {"px": x, "py": y})
@@ -273,19 +304,31 @@ def auto_place(project, floor_id: str, mode: str = "coverage", model_id: str = "
     prefix = f"AP-{level_idx + 1}"
     taken = frozenset(a.name for f in work.floors for a in f.aps if f.id != floor_id) | {a.name for a in existing}
     cx, cy, is_room = _candidates(floor, in_cov, spacing, include_rooms=True)
+    if len(cx) > 1500:
+        # Imported room lists are unbounded. Sample their sites uniformly.
+        lattice = np.flatnonzero(~is_room)[:900]
+        rooms = np.flatnonzero(is_room)
+        idx = np.r_[lattice, rooms[np.linspace(0, len(rooms)-1, 1500-len(lattice), dtype=int)]]
+        cx, cy, is_room = cx[idx], cy[idx], is_room[idx]
     if len(cx) == 0:
         return {"error": "no valid candidate locations (check zones and walls)"}
     tx = mcfg["tx"][band]
-    R = _signal_matrix(ctx, model_id, band, floor_id, cx, cy, tx, mount_height_m, grid, eval_idx)
+    R = _signal_matrix(ctx, model_id, band, floor_id, cx, cy, tx, mount_height_m, grid, eval_idx, stopped)
+    _checkpoint(stopped)
     eff_target = (req["secondary_rssi"] if req.get("secondary_rssi") is not None else -67.0) if mode == "voice" else target
     # existing locked APs
     base_count = np.zeros(len(eval_idx), dtype=int)
+    primary = np.zeros(len(eval_idx), dtype=bool)
     if existing:
+        by_ap = {}
         for src in ctx.scene.radio_sources(band, floor_ids=[floor_id]):
             info = ctx.scene.floor_infos[src.floor_index]
             p = ctx.engine.rssi(src, grid.px[eval_idx] + info.ox, grid.py[eval_idx] + info.oy, src.floor_index,
                                 fidelity="fast")
-            base_count += (p >= eff_target)
+            primary |= p >= target
+            by_ap[src.ap_id] = by_ap.get(src.ap_id, False) | (p >= eff_target)
+        for covered in by_ap.values():
+            base_count += covered
     A = (R >= eff_target).T  # (G, C)
     k_req = np.full(len(eval_idx), k)
     cost = 1.0 - mcfg["room_bias"] * is_room.astype(float)
@@ -298,33 +341,58 @@ def auto_place(project, floor_id: str, mode: str = "coverage", model_id: str = "
         cnt = base_count + (A[:, s].sum(axis=1) if len(s) else 0)
         return float((cnt >= k_req).mean()) >= goal - 1e-9
 
-    sel = _greedy(A, base_count, k_req, goal, cost)  # fast, always-feasible baseline
+    sel = _greedy(A, base_count, k_req, goal, cost)  # fast baseline, even if the target is unreachable
     solver = "greedy + local search"
-    ilp_sel, ilp_info = _solve_ilp(A, base_count, k_req, goal, cost, max(3.0, min(30.0, time_limit * 0.5)))
+    ilp_sel = None
+    if len(sel) > (0 if existing else k):
+        ilp_sel, ilp_info = _solve_ilp(A, base_count, k_req, goal, cost,
+                                       min(30.0, time_limit * 0.5, deadline - time.time()))
     if ilp_sel is not None and len(ilp_sel) < len(sel) and meets(ilp_sel):
         sel = ilp_sel
-        solver = ("exact ILP (optimal)" if ilp_info == "optimal" else f"exact ILP, {ilp_info}") + " + local search"
+        solver = f"ILP ({ilp_info}) + local search"
+    _checkpoint(stopped)
     sel, cov = _refine(R, sel, cx, cy, eff_target, k_req, base_count, spacing, goal, deadline)
     sel = list(sel[:max(0, max_aps - len(existing))])
 
+    # Voice needs both a primary and a distinct secondary. Supplement
+    # the overlap solution wherever both signals were below the primary.
+    if mode == "voice":
+        dual = base_count + A[:, sel].sum(axis=1) >= k_req
+        primary |= (R[sel] >= target).any(axis=0)
+        while (dual & primary).mean() < goal and len(sel) + len(existing) < max_aps:
+            gain = (R[:, dual & ~primary] >= target).sum(axis=1)
+            nb = int(np.argmax(gain))
+            if not gain[nb]:
+                break
+            sel.append(nb)
+            primary |= R[nb] >= target
+            dual = base_count + A[:, sel].sum(axis=1) >= k_req
+
+    # Neighbouring and locked radios must retain their real assignments.
+    fixed = frozenset(a.id for f in work.floors for a in f.aps)
+    total_area = sum(f.width_m * f.depth_m for f in work.floors)
+    plan_res = max(1.0, math.sqrt(total_area / 25000),
+                   max(max(f.width_m, f.depth_m) for f in work.floors) / 6000)
+    work.settings.grid_resolution_m = res
     # capacity augmentation
     capacity_notes = []
     if mode in ("capacity", "high_density") and floor.rooms:
         from ..sim.capacity import run_capacity
         for _ in range(12):
+            _checkpoint(stopped)
             if time.time() > deadline or len(sel) + len(existing) >= max_aps:
                 break
             floor.aps = list(existing) + _make_aps(ctx.lib, model_id, cx, cy, sel, mcfg, mount_height_m, 0, prefix, taken)
-            apply_channel_plan(work, bands=("5", "6"), iterations=600)
+            apply_channel_plan(work, bands=("5", "6"), iterations=600, res=plan_res, fixed_ids=fixed)
+            _checkpoint(stopped)
             cctx = SimContext(work, fidelity="fast")
             cap = run_capacity(cctx, floor_id)
             hot = [r for r in cap["radios"] if r["band"] in ("5", "6") and r["utilization_pct"] / 100 > mcfg.get("util_max", 0.7)]
             if not hot:
                 break
             worst = max(hot, key=lambda r: r["utilization_pct"])
-            ap = next(a for a in floor.aps if a.id == worst["ap_id"])
-            # most demanding room served by that radio
-            rooms = [rm for rm in cap["rooms"] if any(x["ap_name"] == ap.name for x in rm.get("radios", []))]
+            # The busiest radio may be serving this room from another floor.
+            rooms = [rm for rm in cap["rooms"] if any(x["key"] == worst["key"] for x in rm.get("radios", []))]
             target_room = max(rooms, key=lambda rm: rm["clients"], default=None)
             if target_room is None:
                 break
@@ -338,11 +406,17 @@ def auto_place(project, floor_id: str, mode: str = "coverage", model_id: str = "
             sel.append(nb)
             capacity_notes.append(f"Added AP near {room.name} ({worst['ap_name']} at {worst['utilization_pct']}% airtime)")
 
+    _checkpoint(stopped)
     new_aps = _make_aps(ctx.lib, model_id, cx, cy, sel, mcfg, mount_height_m, 0, prefix, taken)
     if assign_channels and new_aps:
         floor.aps = list(existing) + new_aps
-        apply_channel_plan(work, iterations=1500)
+        apply_channel_plan(work, iterations=1500, res=plan_res, fixed_ids=fixed)
     final_cnt = base_count + (R[sel] >= eff_target).sum(axis=0) if len(sel) else base_count
+    covered = final_cnt >= k_req
+    if mode == "voice":
+        covered &= primary
+    if not existing and not new_aps:
+        return {"error": "No candidate reaches the target. Check the scale, zones and RSSI threshold."}
     return {
         "floor_id": floor_id,
         "mode": mode,
@@ -354,7 +428,7 @@ def auto_place(project, floor_id: str, mode: str = "coverage", model_id: str = "
         "ap_count": len(new_aps) + len(existing),
         "new_aps": [a.model_dump() for a in new_aps],
         "kept_aps": [a.id for a in existing],
-        "predicted_coverage_pct": round(float((final_cnt >= k_req).mean() * 100), 1),
+        "predicted_coverage_pct": round(float(covered.mean() * 100), 1),
         "oversaturated_pct": round(float((final_cnt >= 4).mean() * 100), 1),
         "capacity_notes": capacity_notes,
         "elapsed_s": round(time.time() - t0, 2),

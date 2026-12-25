@@ -1,6 +1,6 @@
 import type { Band } from "./project";
 
-export interface Pattern { h: number[]; v: number[]; synthetic: boolean; recipe?: string; meta?: any }
+export interface Pattern { hemisphere?: number[][]; h: number[]; v: number[]; synthetic: boolean; recipe?: string; meta?: any }
 
 export interface RadioSlot {
   slot: number;
@@ -10,6 +10,8 @@ export interface RadioSlot {
 }
 
 export interface ApModel {
+  vendor?: string;
+  standard?: "be" | "ax";
   id: string;
   series: string;
   family: string;
@@ -37,7 +39,8 @@ export interface ClientProfile {
   id: string;
   name: string;
   category: string;
-  standard: "ax" | "ac" | "n";
+  mlo?: "str";
+  standard: "be" | "ax" | "ac" | "n";
   bands: Band[];
   spatial_streams: number;
   max_width: number;
@@ -65,6 +68,7 @@ export interface Library {
   version: string;
   bands: Record<string, { label: string; default_center_mhz: number }>;
   regulatory: Record<string, any>;
+  eht_rates: Record<string, number[]>;
   he_rates: Record<string, number[]>;
   mcs_snr_req_db: number[];
   mcs_modulation: string[];

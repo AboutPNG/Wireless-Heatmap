@@ -3,11 +3,27 @@ import { engineClient, type FloorResult } from "../engine/engineClient";
 import { ResolvedLibrary } from "../engine/library";
 import { fmtArea } from "../lib/units";
 import { useEditor } from "../store/editor";
+import type { Band } from "../types/project";
 import type { FloorStats } from "../engine/simulation";
 import { Bars, Histogram } from "./charts/Charts";
 import { Pill } from "./ui";
 
-interface FloorRow { id: string; name: string; aps: number; res: FloorResult; stats: FloorStats | null }
+interface FloorRow { id: string; name: string; aps: number; capacity: FloorResult["capacity"]; available: number; stats: FloorStats | null }
+
+function availableCapacity(res: FloorResult, band: Band, id: string, efficiency: number) {
+  let aggCap = 0;
+  const sim = res.sims[band];
+  if (!sim?.sources.length) return 0;
+  const sum = new Float64Array(sim.sources.length), n = new Float64Array(sim.sources.length);
+  for (let i = 0; i < sim.best.length; i++) if (sim.mask[i]) { sum[sim.best[i]] += sim.metrics.data_rate[i]; n[sim.best[i]]++; }
+  sim.sources.forEach((s, k) => {
+    if (s.floorId !== id || !n[k]) return;
+    const rid = `${s.apId}:${s.slot}`;
+    const load = res.capacity?.radios.find((x) => x.key === rid);
+    aggCap += (sum[k] / n[k]) * efficiency * Math.max(0, 1 - Math.min(1, (load?.utilization_pct ?? 0) / 100));
+  });
+  return aggCap;
+}
 
 export function Dashboard() {
   const st = useEditor();
@@ -18,7 +34,9 @@ export function Dashboard() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     let cancelled = false;
+    setRows(null);
     setError(null);
     (async () => {
       try {
@@ -27,9 +45,9 @@ export function Dashboard() {
         for (const [i, f] of floors.entries()) {
           if (cancelled) return;
           setProgress(`Simulating ${f.name} (${i + 1}/${floors.length})…`);
-          const res = await engineClient().computeFloor(p, f.id, { fidelity: "full", res: Math.max(p.settings.grid_resolution_m, 0.5) });
+          const res = await engineClient().computeFloor(p, f.id, { signal: controller.signal, fidelity: "full", res: Math.max(p.settings.grid_resolution_m, 0.5) });
           if (cancelled) return;
-          out.push({ id: f.id, name: f.name, aps: f.aps.length, res, stats: res.sims[band]?.stats() ?? null });
+          out.push({ id: f.id, name: f.name, aps: f.aps.length, capacity: res.capacity, available: availableCapacity(res, band, f.id, p.settings.mac_efficiency), stats: res.sims[band]?.stats() ?? null });
         }
         setRows(out);
         setProgress("");
@@ -37,7 +55,7 @@ export function Dashboard() {
         if (!cancelled) setError(String(e));
       }
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; controller.abort(); };
   }, [p.floors, p.settings, p.materials, p.wlan, p.regulatory_domain, p.design_profile, p.requirements_override, p.ap_overrides, p.client_overrides, band]);
 
   if (error) return <div className="dashboard"><p className="warn">Simulation failed: {error}</p></div>;
@@ -45,24 +63,11 @@ export function Dashboard() {
   const valid = rows.filter((r) => r.stats);
   const area = valid.reduce((s, r) => s + r.stats!.area_m2, 0) || 1;
   const w = (k: keyof FloorStats) => valid.reduce((s, r) => s + (r.stats![k] as number) * r.stats!.area_m2, 0) / area;
-  const radios = rows.flatMap((r) => r.res.capacity?.radios.filter((x) => !x.other_floor) ?? []);
-  const rooms = rows.flatMap((r) => r.res.capacity?.rooms ?? []);
+  const radios = rows.flatMap((r) => r.capacity?.radios.filter((x) => !x.other_floor) ?? []);
+  const rooms = rows.flatMap((r) => r.capacity?.rooms ?? []);
   let capScore = radios.length ? radios.reduce((s, r) => s + (r.utilization_pct <= 50 ? 100 : Math.max(0, 100 - (r.utilization_pct - 50) * 2.5)), 0) / radios.length : 100;
   if (rooms.length) capScore *= rooms.reduce((s, r) => s + r.served_pct, 0) / rooms.length / 100;
-  // aggregate capacity: each own-floor radio's average PHY over its served cells × MAC efficiency × free airtime
-  let aggCap = 0;
-  for (const r of rows) {
-    const sim = r.res.sims[band];
-    if (!sim) continue;
-    const sum = new Float64Array(sim.sources.length), n = new Float64Array(sim.sources.length);
-    for (let i = 0; i < sim.best.length; i++) if (sim.mask[i]) { sum[sim.best[i]] += sim.metrics.data_rate[i]; n[sim.best[i]]++; }
-    sim.sources.forEach((s, k) => {
-      if (s.floorId !== r.id || !n[k]) return;
-      const rid = `${s.apId}:${s.slot}`;
-      const load = r.res.capacity?.radios.find((x) => x.key === rid);
-      aggCap += (sum[k] / n[k]) * p.settings.mac_efficiency * Math.max(0, 1 - Math.min(1, (load?.utilization_pct ?? 0) / 100));
-    });
-  }
+  const aggCap = rows.reduce((sum, r) => sum + r.available, 0);
   const delivered = radios.reduce((s, r) => s + r.throughput_mbps, 0);
   const apCount = p.floors.reduce((s, f) => s + f.aps.length, 0);
   const req = new ResolvedLibrary(p).requirements(p);

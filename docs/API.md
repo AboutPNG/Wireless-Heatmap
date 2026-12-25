@@ -2,7 +2,7 @@
 
 Base URL `/api`. Interactive docs: **`/docs`** (Swagger UI) and **`/redoc`** on a running server; the full machine-readable spec is in [`openapi.json`](openapi.json).
 
-* **Auth** — if `ARUBAPLAN_API_KEY` is set, every request needs header `X-API-Key: <key>` (401 otherwise).
+* **Auth** — if `ARUBAPLAN_API_KEY` is set, protected API routes require the header `X-API-Key: <key>` (401 otherwise).
 * **Coordinates** — metres, floor-local, origin = top-left of the floor plan, +y down.
 * **Project reference** — every simulation / optimisation / report endpoint accepts **either** an inline document `"project": {…}` (simulate unsaved edits) **or** `"project_id": "prj_…"` (stored project).
 * **Errors** — `{"detail": "…"}` with 4xx/5xx; 409 on version conflicts carries `{"detail": {"message", "current_version"}}`.
@@ -62,11 +62,14 @@ POST /api/simulate/heatmap
 ```
 → `{nx, ny, resolution_m, grids: {metric: base64 little-endian float32 (ny × nx, row-major, origin top-left)}, stats, radios[]}`
 
-Metrics: `rssi snr sinr noise data_rate mcs cci aci coverage_count secondary channel serving requirements sticky floor_bleed utilization client_density capacity retries packet_loss`.
+Use a finite, positive grid spacing in metres. The heatmap endpoint rejects grids over 1,000,000 cells or 12,000,000 cell-radio pairs with HTTP 422. Capacity counts radios across all three bands. Increase the spacing to reduce the number of cells.
+
+Metrics: `rssi snr sinr noise data_rate mlo_phy mcs cci aci coverage_count secondary channel serving requirements sticky floor_bleed utilization client_density capacity retries packet_loss`.
 
 | Path | Body (besides project ref) | Result |
 |---|---|---|
-| `/simulate/point` | `floor_id, x, y, client_type` | Per band: serving radio, RSSI, noise, SNR, SINR, MCS/modulation, PHY rate, CCI, retry %, loss %, uplink RSSI, roaming candidates, pass/fail |
+| `/simulate/calibrate` | `floor_id, band` and survey data in `floor.readings[]` with `ap_id, slot, x, y, band, rssi` | Preview only. Returns `fit{offset_db,slope_db,count,floor_id,before_db,validation_db}, folds, locations, training_db`. Save `fit` under `settings.calibration[band]` to apply. See [survey steps](RF_VALIDATION.md). |
+| `/simulate/point` | `floor_id, x, y, client_type` | Per band: serving radio, RSSI, noise, SNR, SINR, MCS/modulation, PHY rate, CCI, retry %, loss %, uplink RSSI, roaming candidates, pass/fail and a separate `mlo` estimate for compatible links |
 | `/simulate/clients` | `floor_id` and `clients[{id,type_id,x,y}]` **or** `generate{count ≤ 50 000, mix{}, seed, region}`; `include_rows` | Per-client results + summary (requirement %, band split, per-radio load, power-imbalance %) |
 | `/simulate/capacity` | `floor_id` | Per-radio clients / airtime / utilisation / delivered throughput / grade; per-room served % / PHY / grade; summary |
 | `/simulate/roaming` | `floor_id, points[[x,y]…], client_type` | Runs baseline / 11k / 11v / 11r / all: samples, events, hand-off times, ping-pong, sticky distance, effectiveness table |
@@ -78,11 +81,13 @@ Metrics: `rssi snr sinr noise data_rate mcs cci aci coverage_count secondary cha
 
 | Path | Body | Result |
 |---|---|---|
-| `/optimize/placement` | `floor_id, mode (coverage│capacity│high_density│voice), model_id, target_rssi?, coverage_goal_pct?, mount_height_m, keep_existing, assign_channels, time_limit_s ≤ 120` | `new_aps[]` (full AP objects with radios/channels), `ap_count`, `predicted_coverage_pct`, `oversaturated_pct`, `solver`, `capacity_notes[]`, timings |
-| `/optimize/channels` | `band, allow_dfs, exclude_weather, unii4, width (auto│20│40│80│160), exclude[], avoid_dfs_for_voice` | `assignments[]` (channel, width, previous, DFS, contention %), `cost_before/after`, `widths_evaluated[]`, `conflicts[]`, 2.4 GHz `disable_recommendations[]` |
+| `/optimize/placement` | `floor_id, mode (coverage│capacity│high_density│voice), model_id, target_rssi?, coverage_goal_pct?, mount_height_m, keep_existing, assign_channels, cover_no_ap_zones, 0 < time_limit_s ≤ 120` | `new_aps[]` (full AP objects with radios/channels), `ap_count`, `predicted_coverage_pct`, `oversaturated_pct`, `solver`, `capacity_notes[]`, timings |
+| `/optimize/channels` | `band, allow_dfs, exclude_weather, unii4, width (auto│20│40│80│160│320), exclude[], avoid_dfs_for_voice` | `assignments[]` (channel, width, previous, DFS, contention %), `cost_before/after`, `widths_evaluated[]`, `conflicts[]`, 2.4 GHz `disable_recommendations[]` |
 | `/optimize/power` | `band, min_dbm?, max_dbm?` | `changes[]` (tx, previous, EIRP), coverage/secondary after, average APs above target before/after, `balanced_24[]` |
 
-Optimisers return proposals; the client applies them to the document and saves.
+Placement uses a fast 5 GHz estimate. The server returns a proposal with `kept_aps` (IDs of retained locked APs) and `new_aps`. The client applies the proposal only after review. By default `keep_existing` retains locked APs on the target floor. Other floors stay untouched. `cover_no_ap_zones` includes those areas in the coverage goal while still prohibiting mounts there.
+
+The time limit applies to the search. Signal matrix construction and final channel assignment take additional time. A disconnected client signals cancellation at the next checkpoint. Infeasible requests with no viable APs return HTTP 422. A partial solution can fall short of the requested coverage percentage, so check `predicted_coverage_pct` before applying.
 
 ## Reports
 

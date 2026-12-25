@@ -5,22 +5,26 @@ be simulated) or a ``project_id`` of a stored project.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
+from threading import Event
 from typing import Literal, Optional
 
 import numpy as np
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import repo
 from ..optimize.channel_plan import plan_channels
-from ..optimize.placement import auto_place
+from ..optimize.placement import PlacementCancelled, auto_place
 from ..optimize.power_plan import plan_power
 from ..reports import builder
 from ..reports.render import render_heatmap
 from ..sim.analysis import analyze_project
 from ..sim.capacity import run_capacity
+from ..sim.calibration import fit_survey
 from ..sim.clients import generate_clients, inspect_point, simulate_clients
 from ..sim.multifloor import bleed_through, mesh_links
 from ..sim.roaming import roaming_analysis
@@ -35,7 +39,7 @@ class HeatmapReq(ProjectRef):
     floor_id: str
     band: Band = "5"
     metrics: list[str] = Field(default_factory=lambda: ["rssi"])
-    resolution_m: Optional[float] = None
+    resolution_m: Optional[float] = Field(None, gt=0, allow_inf_nan=False)
     fidelity: Literal["fast", "full"] = "full"
     include_capacity: bool = False
 
@@ -48,18 +52,39 @@ def heatmap(req: HeatmapReq, db: Session = DB):
     if bad:
         raise HTTPException(422, f"unknown metrics {bad}; valid: {METRICS}")
     ctx = SimContext(p, fidelity=req.fidelity)
-    sim = ctx.floor_sim(req.floor_id, req.band, req.resolution_m)
+    floor = p.floor(req.floor_id)
+    res = req.resolution_m or p.settings.grid_resolution_m
+    cells = np.ceil(floor.width_m / res) * np.ceil(floor.depth_m / res)
+    radios = ctx.engine.relevant_sources(req.floor_id, None if req.include_capacity or "mlo_phy" in req.metrics else req.band)
+    if cells > 1_000_000 or cells * len(radios) > 12_000_000:
+        raise HTTPException(422, "Grid too large. Increase the resolution in metres per cell.")
+    sim = ctx.floor_sim(req.floor_id, req.band, res)
     if req.include_capacity:
-        run_capacity(ctx, req.floor_id)
+        run_capacity(ctx, req.floor_id, {b: ctx.floor_sim(req.floor_id, b, res) for b in ("2.4", "5", "6")})
     g = sim.grid
     return {
         "floor_id": req.floor_id, "band": req.band, "nx": g.nx, "ny": g.ny, "resolution_m": g.res,
-        "grids": {m: base64.b64encode(np.ascontiguousarray(sim.metrics[m], dtype="<f4").tobytes()).decode()
+        "grids": {m: base64.b64encode(np.ascontiguousarray(sim.metric_grid(m), dtype="<f4").tobytes()).decode()
                   for m in req.metrics},
         "encoding": "base64 little-endian float32, row-major (ny × nx), origin top-left",
         "stats": sim.stats(),
         "radios": [radio_summary(s) for s in sim.sources],
     }
+
+
+class CalibrationReq(ProjectRef):
+    floor_id: str
+    band: Band
+
+
+@router.post("/simulate/calibrate")
+def calibrate(req: CalibrationReq, db: Session = DB):
+    p = resolve_project(req, db)
+    check_floor(p, req.floor_id)
+    try:
+        return fit_survey(p, req.floor_id, req.band)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 class PointReq(ProjectRef):
@@ -167,21 +192,38 @@ class PlacementReq(ProjectRef):
     mode: Literal["coverage", "capacity", "high_density", "voice"] = "coverage"
     model_id: str = "AP-635"
     target_rssi: Optional[float] = None
-    coverage_goal_pct: Optional[float] = None
-    mount_height_m: float = 3.0
+    coverage_goal_pct: Optional[float] = Field(None, gt=0, le=100)
+    mount_height_m: float = Field(3.0, gt=0, allow_inf_nan=False)
     keep_existing: bool = True
     assign_channels: bool = True
-    time_limit_s: Optional[float] = Field(None, le=120)
+    time_limit_s: Optional[float] = Field(None, gt=0, le=120)
     cover_no_ap_zones: bool = False
 
 
 @router.post("/optimize/placement")
-def placement(req: PlacementReq, db: Session = DB):
-    p = resolve_project(req, db)
+async def placement(req: PlacementReq, request: Request, db: Session = DB):
+    p = await run_in_threadpool(resolve_project, req, db)
     check_floor(p, req.floor_id)
-    res = auto_place(p, req.floor_id, req.mode, req.model_id, req.target_rssi, req.coverage_goal_pct,
-                     req.mount_height_m, req.keep_existing, time_limit_s=req.time_limit_s,
-                     assign_channels=req.assign_channels, cover_no_ap_zones=req.cover_no_ap_zones)
+    stopped = Event()
+
+    async def watch_disconnect():
+        while not stopped.is_set():
+            await asyncio.sleep(0.25)
+            if await request.is_disconnected():
+                stopped.set()
+
+    monitor = asyncio.create_task(watch_disconnect())
+    try:
+        res = await run_in_threadpool(
+            auto_place, p, req.floor_id, req.mode, req.model_id, req.target_rssi, req.coverage_goal_pct,
+            req.mount_height_m, req.keep_existing, time_limit_s=req.time_limit_s,
+            assign_channels=req.assign_channels, cover_no_ap_zones=req.cover_no_ap_zones, stopped=stopped)
+    except PlacementCancelled:
+        raise HTTPException(499, "placement cancelled") from None
+    finally:
+        stopped.set()
+        monitor.cancel()
+        await asyncio.gather(monitor, return_exceptions=True)
     if "error" in res:
         raise HTTPException(422, res["error"])
     return res
@@ -200,6 +242,8 @@ class ChannelReq(ProjectRef):
 @router.post("/optimize/channels")
 def channels(req: ChannelReq, db: Session = DB):
     p = resolve_project(req, db)
+    if req.width not in ("auto", 20, 40, 80, 160, 320) or (req.width == 320 and req.band != "6"):
+        raise HTTPException(422, "Invalid channel width for this band")
     return plan_channels(p, req.band, req.allow_dfs, req.exclude_weather, req.unii4, req.width, req.exclude,
                          req.avoid_dfs_for_voice)
 

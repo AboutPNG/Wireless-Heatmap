@@ -14,14 +14,19 @@ def _tables():
 
 
 RATES, SNR_REQ, STANDARDS = _tables()
+EHT_RATES = {int(k): np.asarray(v) for k, v in load_library()["eht_rates"].items()}
 LINK_SIGMA_DB = 3.0  # short-term fading spread used by the PER model
 
 
+def negotiate(eht: bool, standard: str) -> str:
+    return "ax" if standard == "be" and not eht else standard
+
+
 def norm_width(width: int) -> int:
-    for w in (20, 40, 80, 160):
+    for w in (20, 40, 80, 160, 320):
         if width <= w:
             return w
-    return 160
+    return 320
 
 
 def select_mcs(sinr_db, width: int, nss: int, standard: str = "ax", margin_db: float = 0.0):
@@ -36,7 +41,7 @@ def select_mcs(sinr_db, width: int, nss: int, standard: str = "ax", margin_db: f
     req = SNR_REQ[: max_mcs + 1]
     mcs = np.searchsorted(req, sinr, side="right") - 1
     mcs = np.where(np.isfinite(sinr), mcs, -1)
-    table = RATES[width] * std["rate_scale"]
+    table = (EHT_RATES if standard == "be" else RATES)[width] * std["rate_scale"]
     rate = np.where(mcs >= 0, table[np.clip(mcs, 0, max_mcs)] * max(1, nss), 0.0)
     return mcs.astype(np.int16), rate
 

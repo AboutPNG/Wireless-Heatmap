@@ -1,4 +1,4 @@
--- ArubaPlan — PostgreSQL / PostGIS schema
+-- Arktic — PostgreSQL / PostGIS schema
 --
 -- The application creates these tables automatically (SQLAlchemy, backend/app/db/models.py).
 -- This file is the equivalent hand-written DDL for DBAs, migrations review and BI tooling.
