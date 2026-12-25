@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0-rc.1
+
+- Introduced Arktic branding across the editor, home page, reports, API and release archives. Existing projects and environment variable names remain compatible.
+- Added Wi-Fi 7 link rates, 320 MHz planning and a simultaneous 5 + 6 GHz PHY estimate.
+- Integrated 19 digitised UniFi chamber patterns and a survey tool with CSV import and validation by location.
+- Added the Northstar Tower demo and [repeatable stress tests](docs/stress/README.md). Limited placement computation to floors within the configured bleed range.
+
+## 1.1.0-rc.1
+
+- Added 17 Cisco, TP-Link and Ubiquiti planning profiles with linked specifications.
+- Redesigned the floor editor, AP library and multi-floor 3D inspection.
+- Added proposal previews, cancellation, retry and a shorter default search in the editor.
+- Fixed cross-floor placement failures, repeated worker jobs, stale heatmaps and project reload.
+- Bounded large live grids and reduced channel planning and dashboard memory use.
+
 ## 1.0.0
 
 First public release.

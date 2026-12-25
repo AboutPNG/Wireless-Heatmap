@@ -60,6 +60,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <Field label={`Exponent n1 (default ${env?.n1})`}><Num value={s.n1} step={0.1} onChange={(v) => m((d) => { d.settings.n1 = v; })} /></Field>
           <Field label={`Exponent n2 (default ${env?.n2})`}><Num value={s.n2} step={0.1} onChange={(v) => m((d) => { d.settings.n2 = v; })} /></Field>
           <Field label={`Breakpoint m (default ${env?.breakpoint_m})`}><Num value={s.breakpoint_m} step={1} onChange={(v) => m((d) => { d.settings.breakpoint_m = v; })} /></Field>
+          <Field label="Heatmap reference client"><Select value={s.reference_phy ?? "be"} onChange={v => m(d => { d.settings.reference_phy = v; })}
+            options={[{value: "be", label: "Wi-Fi 7 · 2×2 · 320 MHz"}, {value: "ax", label: "Wi-Fi 6E · 2×2 · 160 MHz"}]} /></Field>
           <Field label="Client height (m)"><Num value={s.rx_height_m} step={0.1} min={0} onChange={(v) => m((d) => { d.settings.rx_height_m = v; })} /></Field>
           <Field label="Grid resolution (m)"><Num value={s.grid_resolution_m} step={0.25} min={0.25} max={5} onChange={(v) => m((d) => { d.settings.grid_resolution_m = v; })} /></Field>
           <Field label="Max range (m)"><Num value={s.max_range_m} step={10} min={10} onChange={(v) => m((d) => { d.settings.max_range_m = v; })} /></Field>

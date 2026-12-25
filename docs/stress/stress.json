@@ -1,0 +1,36 @@
+{
+  "browser": "161.0.8219.4",
+  "floors": 12,
+  "aps": 288,
+  "radios": 720,
+  "devices": 11376,
+  "coverage": "6 GHz coverage · ≥ -67 dBm\n99.91%\nGeneral Data · 95% goal",
+  "kpis": "COVERAGE SCORE\n99.7%\nall General Data requirements met\nCAPACITY SCORE\n100\n720 radios analysed\nAP COUNT\n288\n48× CW9164I, 48× EAP773, 48× U7-Pro-Max, 48× AP-635, 48× U7-Pro-XG, 48× U7-Pro\nUNCOVERED AREA\n0.1%\nbelow -67 dBm\nAVERAGE RSSI\n-47.9 dBm\n5th pct -57.7 dBm\nAVERAGE SNR\n44.1 dB\ntarget 20 dB\nPREDICTED THROUGHPUT\n100.45 Gbps\n12514 Mbps demand delivered",
+  "proposals": [
+    {
+      "model": "U7-Pro",
+      "elapsed_s": 5.52,
+      "ap_count": 5,
+      "predicted_coverage_pct": 98.1
+    },
+    {
+      "model": "EAP773",
+      "elapsed_s": 5.93,
+      "ap_count": 5,
+      "predicted_coverage_pct": 98.5
+    }
+  ],
+  "times_ms": {
+    "open": 2069,
+    "rapid_switch": 2712,
+    "stack_6ghz": 5690,
+    "stack_5ghz": 5583,
+    "isolate": 244,
+    "dashboard": 3006,
+    "return_to_editor": 301,
+    "place_U7-Pro": 5603,
+    "place_EAP773": 6004,
+    "reload": 1384
+  },
+  "errors": []
+}

@@ -1,11 +1,16 @@
 // Main-thread coordinator: a pool of propagation workers plus a per-radio grid cache.
 // Moving one AP recomputes only that AP's grids; wall edits invalidate the affected floors.
-import type { Band, Project } from "../types/project";
+import type { Band, Floor, Project } from "../types/project";
 import { ResolvedLibrary } from "./library";
 import { PropagationEngine, Scene, makeGrid, sceneSignature } from "./propagation";
 import { FloorSim, runCapacity, type CapacityResult } from "./simulation";
 
-interface Pending { resolve: (r: { key: string; data: Float32Array }[]) => void; reject: (e: Error) => void }
+type GridReply = { key: string; data: Float32Array }[];
+interface Slot {
+  worker?: Worker;
+  project?: Project;
+  cancel?: () => void;
+}
 
 export interface FloorResult {
   sims: Partial<Record<Band, FloorSim>>;
@@ -14,65 +19,71 @@ export interface FloorResult {
   computedRadios: number;
 }
 
-const MAX_CACHE = 2500;
+// Bound both the metric arrays and the radio × receiver matrix. Long,
+// narrow plans also have to fit into a WebGL texture.
+export function liveResolution(floor: Floor, requested: number, radios: number) {
+  const { width_m: w, depth_m: h } = floor;
+  if (![w, h, requested].every(x => Number.isFinite(x) && x > 0)) throw new Error("Check floor dimensions and grid resolution.");
+  const limit = Math.max(1, Math.min(180000, Math.floor(6000000 / Math.max(1, radios))));
+  let res = Math.max(requested, w / 4096, h / 4096, Math.sqrt(w * h / limit));
+  while (Math.ceil(w / res) * Math.ceil(h / res) > limit) res *= 1.01;
+  return res === requested ? res : Math.ceil(res * 1000) / 1000;
+}
 
 export class EngineClient {
-  private workers: Worker[] = [];
-  private workerProjects: (Project | null)[] = [];
-  private workerPending = new Map<number, Set<number>>();
-  private pending = new Map<number, Pending & { workerIdx: number }>();
+  private slots: Slot[];
   private jobSeq = 0;
   private cache = new Map<string, Float32Array>();
+  private bytes = 0;
   private rr = 0;
+  private tail: Promise<void> = Promise.resolve();
 
-  constructor(size = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1))) {
-    for (let i = 0; i < size; i++) {
-      const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-      this.workerProjects.push(null);
-      this.workerPending.set(i, new Set());
-      const failWorker = (msg: string) => {
-        const ids = this.workerPending.get(i);
-        if (!ids) return;
-        for (const id of ids) {
-          const p = this.pending.get(id);
-          if (p) {
-            this.pending.delete(id);
-            p.reject(new Error(msg));
-          }
-        }
-        ids.clear();
-      };
-      w.onmessage = (ev) => {
-        const { jobId, results, error } = ev.data;
-        const p = this.pending.get(jobId);
-        if (!p) return;
-        this.pending.delete(jobId);
-        this.workerPending.get(p.workerIdx)?.delete(jobId);
-        if (error) p.reject(new Error(error));
-        else p.resolve(results);
-      };
-      w.onerror = (ev) => failWorker(ev.message || "propagation worker crashed");
-      w.onmessageerror = () => failWorker("propagation worker message deserialization failed");
-      this.workers.push(w);
-    }
+  constructor(size = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1)),
+              private cacheBudget = 96 * 1024 * 1024, private timeoutMs = 60000) {
+    this.slots = Array.from({ length: size }, () => ({}));
   }
 
-  get poolSize() {
-    return this.workers.length;
-  }
+  get poolSize() { return this.slots.length; }
 
-  private syncWorker(workerIdx: number, project: Project) {
-    if (this.workerProjects[workerIdx] === project) return;
-    this.workerProjects[workerIdx] = project;
-    this.workers[workerIdx].postMessage({ type: "project", project });
-  }
-
-  private run(workerIdx: number, floorId: string, res: number, keys: string[], fidelity: "fast" | "full") {
+  private run(slot: Slot, project: Project, floorId: string, res: number, keys: string[],
+              fidelity: "fast" | "full", signal: AbortSignal) {
     const jobId = ++this.jobSeq;
-    return new Promise<{ key: string; data: Float32Array }[]>((resolve, reject) => {
-      this.pending.set(jobId, { resolve, reject, workerIdx });
-      this.workerPending.get(workerIdx)?.add(jobId);
-      this.workers[workerIdx].postMessage({ type: "grid", jobId, floorId, res, keys, fidelity });
+    return new Promise<GridReply>((resolve, reject) => {
+      signal.throwIfAborted();
+      const worker = slot.worker ??= new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+      const cancel = () => fail(new DOMException("Simulation cancelled", "AbortError"));
+      const timer = setTimeout(() => fail(new Error("Simulation timed out. Try a coarser grid.")), this.timeoutMs);
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", cancel);
+        slot.cancel = undefined;
+        worker.onmessage = worker.onerror = worker.onmessageerror = null;
+      };
+      const fail = (e: unknown) => {
+        cleanup();
+        worker.terminate();
+        slot.worker = slot.project = undefined;
+        reject(e);
+      };
+      slot.cancel = cancel;
+      signal.addEventListener("abort", cancel, { once: true });
+      worker.onerror = e => fail(new Error(e.message || "Propagation worker stopped."));
+      worker.onmessageerror = () => fail(new Error("Could not read worker response."));
+      worker.onmessage = ({ data }) => {
+        if (data?.jobId !== jobId || !Array.isArray(data.results)) {
+          fail(new Error(data?.error || "Invalid simulation response."));
+          return;
+        }
+        cleanup();
+        resolve(data.results);
+      };
+      try {
+        if (slot.project !== project) {
+          worker.postMessage({ type: "project", project });
+          slot.project = project;
+        }
+        worker.postMessage({ type: "grid", jobId, floorId, res, keys, fidelity });
+      } catch (e) { fail(e); }
     });
   }
 
@@ -87,24 +98,34 @@ export class EngineClient {
   }
 
   private remember(key: string, data: Float32Array) {
-    if (this.cache.has(key)) this.cache.delete(key);
-    else if (this.cache.size >= MAX_CACHE) {
-      const first = this.cache.keys().next().value;
-      if (first !== undefined) this.cache.delete(first);
-    }
+    this.bytes -= this.cache.get(key)?.byteLength ?? 0;
+    this.cache.delete(key);
     this.cache.set(key, data);
+    this.bytes += data.byteLength;
+    while (this.bytes > this.cacheBudget || this.cache.size > 2500) {
+      const first = this.cache.keys().next().value!;
+      this.bytes -= this.cache.get(first)!.byteLength;
+      this.cache.delete(first);
+    }
   }
 
   clear() {
     this.cache.clear();
+    this.bytes = 0;
   }
 
-  /** Compute simulations for one floor (all bands so capacity metrics are consistent). */
-  async computeFloor(project: Project, floorId: string, opts: { res?: number; fidelity?: "fast" | "full"; bands?: Band[] } = {}):
-    Promise<FloorResult> {
-    if (!this.workers.length) throw new Error("EngineClient disposed");
+  // One floor at a time across the editor, dashboard and 3D. Each slot
+  // receives at most one outstanding batch. Skip retired work before cloning.
+  computeFloor(project: Project, floorId: string, opts: ComputeOptions = {}): Promise<FloorResult> {
+    const next = this.tail.then(() => this.compute(project, floorId, opts));
+    this.tail = next.then(() => {}, () => {});
+    return next;
+  }
+
+  private async compute(project: Project, floorId: string, opts: ComputeOptions): Promise<FloorResult> {
+    opts.signal?.throwIfAborted();
+    if (!this.slots.length) throw new Error("EngineClient disposed");
     const t0 = performance.now();
-    const res = opts.res ?? project.settings.grid_resolution_m;
     const fidelity = opts.fidelity ?? "full";
     const bands = opts.bands ?? (["2.4", "5", "6"] as Band[]);
     const bandSet = new Set(bands);
@@ -116,44 +137,79 @@ export class EngineClient {
     const span = project.settings.floor_bleed_floors;
     const nearFloors = scene.floorsSorted.filter((_, i) => Math.abs(i - fi) <= span).map((f) => f.id);
     const sig = sceneSignature(project, nearFloors);
-    const grid = makeGrid(floor, res);
     const all = engine.relevantSources(floorId).filter((s) => bandSet.has(s.band));
+    const res = liveResolution(floor, opts.res ?? project.settings.grid_resolution_m, all.length);
+    const grid = makeGrid(floor, res);
     const keyFor = (k: string, fid: string) => `${floorId}|${res}|${fid}|${sig}|${k}`;
     const cacheKey = (k: string) => keyFor(k, fidelity);
     // A full-fidelity grid is always an acceptable answer for a fast request (e.g. the
     // APs that are not being dragged), so only genuinely new radios get computed.
     const lookup = (k: string) => this.getCached(cacheKey(k)) ?? (fidelity === "fast" ? this.getCached(keyFor(k, "full")) : undefined);
-    const missing = [...new Set(all.map((s) => s.key))].filter((k) => !lookup(k));
-    if (missing.length) {
-      const chunks: string[][] = this.workers.map(() => []);
-      missing.forEach((k) => chunks[this.rr++ % this.workers.length].push(k));
-      const results = await Promise.all(chunks.map((c, i) => {
-        if (!c.length) return Promise.resolve([]);
-        this.syncWorker(i, project);
-        return this.run(i, floorId, res, c, fidelity);
-      }));
-      for (const r of results.flat()) this.remember(cacheKey(r.key), r.data);
+    // Pin hits for this frame. LRU eviction while inserting a batch must
+    // never turn a valid radio into a silent -200 dBm fallback.
+    const frame = new Map<string, Float32Array>();
+    const missing: string[] = [];
+    for (const key of new Set(all.map(s => s.key))) {
+      const hit = lookup(key);
+      if (hit) frame.set(key, hit);
+      else missing.push(key);
     }
+    if (missing.length) {
+      const chunks: string[][] = this.slots.map(() => []);
+      missing.forEach(k => chunks[this.rr++ % chunks.length].push(k));
+      const batch = new AbortController();
+      const abort = () => batch.abort();
+      opts.signal?.addEventListener("abort", abort, { once: true });
+      try {
+        await Promise.all(chunks.map(async (keys, i) => {
+          if (!keys.length) return;
+          const results = await this.run(this.slots[i], project, floorId, res, keys, fidelity, batch.signal);
+          for (const { key, data } of results) {
+            if (!(data instanceof Float32Array) || data.length !== grid.px.length) throw new Error("Invalid radio grid.");
+            frame.set(key, data);
+            this.remember(cacheKey(key), data);
+          }
+          if (keys.some(k => !frame.has(k))) throw new Error("Incomplete radio grids.");
+        }));
+      } finally {
+        opts.signal?.removeEventListener("abort", abort);
+        batch.abort();
+      }
+    }
+    opts.signal?.throwIfAborted();
     const req = lib.requirements(project);
     const sims: Partial<Record<Band, FloorSim>> = {};
     for (const b of bands) {
       const srcs = all.filter((s) => s.band === b);
-      const P = srcs.map((s) => lookup(s.key) ?? new Float32Array(grid.px.length).fill(-200));
+      const P = srcs.map((s) => frame.get(s.key)!);
       sims[b] = new FloorSim(scene, project, floorId, b, grid, srcs, P, req);
+    }
+    // STR potential for a dual-radio reference client. Do not add
+    // unrelated APs, a dead link or a legacy radio to the estimate.
+    const a = sims["5"], b = sims["6"];
+    if (a?.sources.length && b?.sources.length && project.settings.reference_phy !== "ax") {
+      for (let i = 0; i < grid.px.length; i++) {
+        const x = a.sources[a.best[i]], y = b.sources[b.best[i]];
+        if (x.eht && y.eht && x.apId === y.apId && a.metrics.data_rate[i] > 0 && b.metrics.data_rate[i] > 0) {
+          a.metrics.mlo_phy[i] = b.metrics.mlo_phy[i] = a.metrics.data_rate[i] + b.metrics.data_rate[i];
+        }
+      }
     }
     const capacity = floor.rooms.length && bands.length === 3 ? runCapacity(project, floorId, sims, lib) : null;
     return { sims, capacity, elapsedMs: performance.now() - t0, computedRadios: missing.length };
   }
 
   dispose() {
-    for (const p of this.pending.values()) p.reject(new Error("EngineClient disposed"));
-    this.pending.clear();
-    this.workerPending.clear();
-    for (const w of this.workers) w.terminate();
-    this.workers = [];
-    this.workerProjects = [];
+    for (const slot of this.slots) {
+      slot.cancel?.();
+      slot.worker?.terminate();
+    }
+    this.slots = [];
+    this.clear();
   }
 }
+
+interface ComputeOptions { res?: number; fidelity?: "fast" | "full"; bands?: Band[]; signal?: AbortSignal }
 
 let shared: EngineClient | null = null;
 export function engineClient() {

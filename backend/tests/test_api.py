@@ -14,7 +14,7 @@ os.environ["ARUBAPLAN_OPT_TIME_LIMIT"] = "8"
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.main import app  # noqa: E402
-from fixtures import school_project  # noqa: E402
+from fixtures import demo_project  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -25,11 +25,11 @@ def client():
 
 @pytest.fixture(scope="module")
 def doc():
-    return school_project(2).model_dump(mode="json")
+    return demo_project(2).model_dump(mode="json")
 
 
 def test_health_and_library(client):
-    assert client.get("/api/health").json()["ap_models"] == 13
+    assert client.get("/api/health").json()["ap_models"] == 30
     lib = client.get("/api/library").json()
     assert {"materials", "ap_models", "metrics", "clients", "design_profiles"} <= set(lib)
 
@@ -174,3 +174,24 @@ def test_aruba_central_endpoint(client):
     asset = stored["floors"][0]["image"]["asset_id"]
     assert client.get(f"/api/assets/{asset}").content[:4] == b"\x89PNG"
     assert client.post("/api/import/aruba-central", files={"file": ("x.json", b"{}")}).status_code == 422
+
+
+def test_invalid_placement_and_grid_are_recoverable(client, doc):
+    req = {"project": doc, "floor_id": "f1"}
+    assert client.post("/api/optimize/placement", json=req | {"model_id": "missing"}).status_code == 422
+    for res in (0, -1, 0.0001):
+        assert client.post("/api/simulate/heatmap", json=req | {"resolution_m": res}).status_code == 422
+    r = client.post("/api/simulate/heatmap", json=req | {"resolution_m": 1, "band": "6", "include_capacity": True,
+                                                         "metrics": ["utilization"], "fidelity": "fast"})
+    assert r.status_code == 200
+    grid = np.frombuffer(base64.b64decode(r.json()["grids"]["utilization"]), dtype="<f4")
+    assert grid.size == 62 * 32 and grid.max() > grid.min()
+
+
+def test_calibration_and_eht_api_bounds(client, doc):
+    req = {"project": doc, "band": "5", "floor_id": doc["floors"][0]["id"]}
+    assert client.post("/api/simulate/calibrate", json=req).status_code == 422
+    assert client.post("/api/optimize/channels", json={"project": doc, "band": "5", "width": 320}).status_code == 422
+    r = client.post("/api/simulate/heatmap", json=req | {"metrics": ["mlo_phy"], "resolution_m": 2})
+    assert r.status_code == 200
+    assert np.max(np.frombuffer(base64.b64decode(r.json()["grids"]["mlo_phy"]), dtype="<f4")) == 0

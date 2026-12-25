@@ -18,7 +18,7 @@ class Settings:
         self.frontend_dist = pathlib.Path(os.environ.get("ARUBAPLAN_FRONTEND_DIST", str(_ROOT / "frontend" / "dist")))
         self.max_upload_mb = int(os.environ.get("ARUBAPLAN_MAX_UPLOAD_MB", "64"))
         self.optimizer_time_limit_s = float(os.environ.get("ARUBAPLAN_OPT_TIME_LIMIT", "25"))
-        self.workers = int(os.environ.get("ARUBAPLAN_SIM_THREADS", str(max(1, (os.cpu_count() or 2) - 1))))
+        self.workers = int(os.environ.get("ARUBAPLAN_SIM_THREADS", str(min(8, max(1, (os.cpu_count() or 2) - 1)))))
 
     @property
     def assets_dir(self) -> pathlib.Path:

@@ -21,7 +21,7 @@ def load_library() -> dict:
 def _deep_merge(base: dict, override: dict) -> dict:
     out = copy.deepcopy(base)
     for k, v in (override or {}).items():
-        if isinstance(v, dict) and isinstance(out.get(k), dict):
+        if isinstance(v, dict) and isinstance(out.get(k), dict) and not ("h" in v and "v" in v):
             out[k] = _deep_merge(out[k], v)
         else:
             out[k] = copy.deepcopy(v)
@@ -50,6 +50,7 @@ class ResolvedLibrary:
             for cid, ov in project.client_overrides.items():
                 base = self.clients.get(cid, self.clients["custom"])
                 self.clients[cid] = _deep_merge(base, ov) | {"id": cid}
+        self._angular: dict[tuple[str, str], np.ndarray | None] = {}
         self._pattern_cache: dict[tuple[str, str], tuple[np.ndarray, np.ndarray]] = {}
 
     # -- helpers -----------------------------------------------------------
@@ -66,6 +67,13 @@ class ResolvedLibrary:
 
     def client(self, cid: str) -> dict:
         return self.clients.get(cid) or self.clients["custom"]
+
+    def hemisphere(self, model_id: str, band: str):
+        key = (model_id, band)
+        if key not in self._angular:
+            values = self.model(model_id).get("patterns", {}).get(band, {}).get("hemisphere")
+            self._angular[key] = np.asarray(values, dtype=float) if values is not None else None
+        return self._angular[key]
 
     def pattern(self, model_id: str, band: str) -> tuple[np.ndarray, np.ndarray]:
         key = (model_id, band)

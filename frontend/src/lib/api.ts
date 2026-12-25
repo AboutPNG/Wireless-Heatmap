@@ -17,7 +17,7 @@ export class ApiError extends Error {
   status: number;
   body: any;
   constructor(status: number, body: any) {
-    super(typeof body?.detail === "string" ? body.detail : body?.detail?.message ?? `HTTP ${status}`);
+    super(typeof body?.detail === "string" ? body.detail : Array.isArray(body?.detail) ? body.detail.map((x: any) => x.msg).join(", ") : body?.detail?.message ?? `HTTP ${status}`);
     this.status = status;
     this.body = body;
   }
@@ -35,8 +35,8 @@ async function handle<T>(r: Response): Promise<T> {
 
 export const api = {
   get: <T>(path: string) => fetch(BASE + path, { headers: headers(false) }).then((r) => handle<T>(r)),
-  post: <T>(path: string, body?: unknown) =>
-    fetch(BASE + path, { method: "POST", headers: headers(), body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => handle<T>(r)),
+  post: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
+    fetch(BASE + path, { method: "POST", signal, headers: headers(), body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => handle<T>(r)),
   put: <T>(path: string, body: unknown) =>
     fetch(BASE + path, { method: "PUT", headers: headers(), body: JSON.stringify(body) }).then((r) => handle<T>(r)),
   del: (path: string) => fetch(BASE + path, { method: "DELETE", headers: headers(false) }).then((r) => handle<void>(r)),
@@ -80,4 +80,26 @@ export function downloadBlob(blob: Blob, filename: string) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// Image tags cannot attach X-API-Key. Fetch once and decode a local blob.
+// Bound the decoded plan cache separately from the RF grid cache.
+const plans = new Map<string, Promise<HTMLImageElement>>();
+export function loadPlan(id: string) {
+  const cached = plans.get(id);
+  if (cached) return cached;
+  const image = fetch(api.assetUrl(id), { headers: headers(false), signal: AbortSignal.timeout(30000) })
+    .then(async r => {
+      if (!r.ok) throw new Error(`Floor plan unavailable (HTTP ${r.status})`);
+      const url = URL.createObjectURL(await r.blob());
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        return img;
+      } finally { URL.revokeObjectURL(url); }
+    }).catch(e => { plans.delete(id); throw e; });
+  if (plans.size >= 4) plans.delete(plans.keys().next().value!);
+  plans.set(id, image);
+  return image;
 }

@@ -8,26 +8,30 @@ import { pointInPoly } from "../lib/geometry";
 import { currentFloor, useEditor } from "../store/editor";
 import { useSim } from "../store/sim";
 import { Histogram, LineChart } from "./charts/Charts";
+import { Survey } from "./Survey";
 import { Inspector } from "./Inspector";
 import { Field, KV, Num, Pill, Select, Tabs, fmt } from "./ui";
 
-type Tab = "props" | "coverage" | "point" | "capacity" | "clients" | "roaming" | "review";
+type Tab = "survey" | "props" | "coverage" | "point" | "capacity" | "clients" | "roaming" | "review";
 
 export function RightPanel() {
-  const [tab, setTab] = useState<Tab>("props");
+  const [tab, setTab] = useState<Tab>(useEditor.getState().selection ? "props" : "coverage");
+  const surveyKey = useEditor(s=>s.floorId+"-"+s.band);
+  const tool = useEditor(s=>s.tool);
   const inspect = useEditor((s) => s.inspect);
   const roam = useEditor((s) => s.roamResult);
   const selection = useEditor((s) => s.selection);
-  useEffect(() => { if (inspect) setTab("point"); }, [inspect]);
+  useEffect(() => { if (tool === "survey") setTab("survey"); else if (inspect && tool === "inspect") setTab("point"); }, [inspect, tool]);
   useEffect(() => { if (roam) setTab("roaming"); }, [roam]);
   useEffect(() => { if (selection) setTab("props"); }, [selection?.id]);
   return (
     <aside className="rightpanel">
-      <Tabs value={tab} onChange={setTab} tabs={[
+      <Tabs value={tab} onChange={(id: Tab) => { setTab(id); if (id === "survey") useEditor.setState({tool:"survey", selection:null}); else if (tool === "survey") useEditor.setState({tool:"select", inspect:null}); }} tabs={[
         { id: "props", label: "Properties" }, { id: "coverage", label: "Coverage" }, { id: "point", label: "Point" },
-        { id: "capacity", label: "Capacity" }, { id: "clients", label: "Clients" }, { id: "roaming", label: "Roaming" }, { id: "review", label: "Review" },
+        { id: "capacity", label: "Capacity" }, { id: "clients", label: "Clients" }, { id: "roaming", label: "Roaming" }, { id: "review", label: "Review" }, { id: "survey", label: "Survey" },
       ]} />
       <div className="rp-body">
+        {tab === "survey" && <Survey key={surveyKey}/>}
         {tab === "props" && <Inspector />}
         {tab === "coverage" && <CoverageTab />}
         {tab === "point" && <PointTab />}
@@ -47,16 +51,22 @@ function CoverageTab() {
   const res = useSim((s) => (s.floorId === floorId ? s.result : null));
   const sim = res?.sims[band];
   const stats = useMemo(() => sim?.stats() ?? null, [sim, res]);
-  if (!sim) return <p className="muted">Simulating…</p>;
+  const error = useSim(s => s.error);
+  if (!sim) return <p className="muted">{error ? "Simulation unavailable. Retry on the map." : "Simulating…"}</p>;
   if (!sim.sources.length) return <p className="muted">No {band} GHz radios reach this floor.</p>;
   if (!stats) return <p className="muted">No coverage area defined.</p>;
   const req = sim.req;
   const tone = (v: number, goal: number) => (v >= goal ? "good" : v >= goal - 10 ? "warn" : "bad");
   return (
     <div>
-      <h4>{band} GHz — {LIBRARY.design_profiles[p.design_profile]?.name} requirements</h4>
+      <div className="coverage-score">
+        <span>{band} GHz coverage · ≥ {req.min_rssi} dBm</span>
+        <strong>{stats.coverage_pct}%</strong>
+        <div><i style={{width: `${stats.coverage_pct}%`}} /></div>
+        {LIBRARY.design_profiles[p.design_profile]?.name} · {req.coverage_goal_pct}% goal
+      </div>
       <KV rows={[
-        [`Coverage ≥ ${req.min_rssi} dBm`, <Pill tone={tone(stats.coverage_pct, req.coverage_goal_pct)}>{stats.coverage_pct}%</Pill>],
+
         ["All requirements met", <Pill tone={tone(stats.requirements_pct, req.coverage_goal_pct)}>{stats.requirements_pct}%</Pill>],
         [`SNR ≥ ${req.min_snr} dB`, `${stats.snr_ok_pct}%`],
         ...(req.secondary_rssi !== null && req.secondary_rssi !== undefined ? [[`Secondary ≥ ${req.secondary_rssi} dBm`, `${stats.secondary_pct}%`] as [string, any]] : []),
@@ -81,7 +91,7 @@ function CoverageTab() {
 function PointTab() {
   const st = useEditor();
   const p = st.project!;
-  const [clientId, setClientId] = useState("laptop_ax211");
+  const [clientId, setClientId] = useState("wifi7_str");
   const lib = useMemo(() => new ResolvedLibrary(p), [p.client_overrides, p.ap_overrides, p.materials]);
   const result = useMemo<PointBand[] | null>(() => {
     if (!st.inspect || !st.floorId) return null;
@@ -93,7 +103,14 @@ function PointTab() {
       <Field label="Client device">
         <Select value={clientId} onChange={setClientId} options={[...lib.clients.values()].map((c) => ({ value: c.id, label: c.name }))} />
       </Field>
-      {!st.inspect && <p className="muted">Choose the ⌖ tool and click on the map for an exact (non-gridded) analysis.</p>}
+      {!st.inspect && <p className="muted">Choose Inspect and click on the map for an exact (non-gridded) analysis.</p>}
+      {result && lib.client(clientId).mlo === "str" && (() => {
+        const links = result.filter(b => b.band !== "2.4" && b.standard === "be" && b.supported && b.phy_mbps > 0);
+        const paired = links.length === 2 && links[0].serving.apId === links[1].serving.apId;
+        return <div className="coverage-score">Wi-Fi 7 · simultaneous 5 + 6 GHz
+          {paired ? <><strong>{fmt(links[0].phy_mbps + links[1].phy_mbps, 0)} Mbps</strong>
+          Combined PHY ceiling · {links[0].serving.apName}</> : <p>No matching STR pair at this point.</p>}</div>;
+      })()}
       {result && result.map((b) => (
         <div key={b.band} className={`point-band ${b.supported ? "" : "unsupported"}`}>
           <h4>{b.band} GHz {!b.supported && <Pill tone="muted">client can't use</Pill>} {b.meets.rssi && b.meets.snr ? <Pill tone="good">meets</Pill> : <Pill tone="bad">below target</Pill>}</h4>
@@ -102,7 +119,7 @@ function PointTab() {
             ["RSSI", `${fmt(b.rssi)} dBm`],
             ["Noise floor", `${fmt(b.noise)} dBm`],
             ["SNR / SINR", `${fmt(b.snr)} / ${fmt(b.sinr)} dB`],
-            ["MCS", b.mcs >= 0 ? `${b.mcs} · ${b.modulation} · ${b.nss}SS @ ${b.width} MHz` : "no link"],
+            ["MCS · 802.11" + b.standard, b.mcs >= 0 ? `${b.mcs} · ${b.modulation} · ${b.nss}SS @ ${b.width} MHz` : "no link"],
             ["Est. PHY rate", `${fmt(b.phy_mbps, 0)} Mbps`],
             ["Co-channel APs", String(b.cci)],
             ["Retry probability", `${fmt(b.retry_pct)}%`],
@@ -124,7 +141,7 @@ function CapacityTab() {
   const res = useSim((s) => (s.floorId === floorId ? s.result : null));
   const st = useEditor();
   const cap = res?.capacity;
-  if (!cap) return <p className="muted">Draw rooms (▢ tool) with people, devices per person and an application profile to run capacity planning. Heatmaps for utilisation, client density, throughput and retries update live.</p>;
+  if (!cap) return <p className="muted">Draw rooms with people, devices per person and an application profile to run capacity planning. Heatmaps for utilisation, client density, throughput and retries update live.</p>;
   const tone = (g: string) => (g === "Excellent" || g === "Good" ? "good" : g === "Fair" ? "warn" : "bad");
   return (
     <div>

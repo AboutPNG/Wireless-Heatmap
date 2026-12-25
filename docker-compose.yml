@@ -1,4 +1,4 @@
-# Production-style stack: PostGIS + Wireless Planner (API + built frontend on :8000).
+# Production-style stack: PostGIS + Arktic (API + built frontend on :8000).
 # The arubaplan database/user and ARUBAPLAN_* variables are internal identifiers kept for
 # compatibility with existing data volumes and configuration.
 #   docker compose up --build        → http://localhost:8000

@@ -1,10 +1,12 @@
-# Aruba AP model library
+# Access point library
 
 Generated from `shared/rf-library.json` (authoring source: `backend/app/library/catalog.py`; rebuild with `python -m scripts.build_library` in `backend/`).
 
-Peak antenna gains come from HPE Aruba Networking datasheets or copies of them where available (see *Source*). **Maximum conducted power values are nominal** (per-chain power aggregated across chains) and must be confirmed for the deployment's regulatory domain. Models marked **unverified** had no public datasheet when the library was built (AP-603 and AP-617). They are modelled on their closest series sibling, and the UI, design review and reports all flag them.
+## Aruba
 
-Every parameter can be edited per project (AP Library tab → saved in `project.ap_overrides`) or per organisation (`PUT /api/library/ap-models/{id}`), and vendor antenna pattern files (`.msi`/`.pln`) can be imported to replace the synthetic patterns.
+Peak antenna gains come from HPE Aruba Networking datasheets or copies of them where available (see *Source*). **Maximum conducted power values are nominal** (per-chain power aggregated across chains) and must be confirmed for the deployment's regulatory domain. AP-603 and AP-617 use sibling profiles. AP-605 uses estimated gains. All three are marked **unverified**.
+
+Every parameter can be edited per project (AP Library tab → saved in `project.ap_overrides`) or per organisation (`PUT /api/library/ap-models/{id}`), and vendor antenna pattern files (`.msi`/`.pln`) can be imported to replace the default patterns.
 
 | Model | Series | Wi-Fi | Antenna | Radios (slot: bands, streams, widths) | Peak gain dBi (2.4/5/6) | Max conducted dBm (2.4/5/6) | Verified | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -22,14 +24,42 @@ Every parameter can be edited per project (AP Library tab → saved in `project.
 | **AP-655** | 650 Series Campus | Wi-Fi 6E (802.11ax) | Integrated down-tilt omni (ceiling) | 0: 2.4 GHz, 2.4:4×4 ≤40 MHz<br>1: 5 GHz, 5:4×4 ≤80 MHz<br>2: 6 GHz, 6:4×4 ≤160 MHz | 4.8/5.3/5.4 | 24/24/24 | yes | 650 Series datasheet (peak gain 4.8/5.3/5.4 dBi, +24 dBm per radio, 7.8 Gbps) |
 | **AP-675** | 670 Series Outdoor | Wi-Fi 6E (802.11ax) | Integrated omni (outdoor) (pole) | 0: 2.4 GHz, 2.4:2×2 ≤40 MHz<br>1: 5 GHz, 5:2×2 ≤80 MHz<br>2: 6 GHz, 6:2×2 ≤160 MHz | 3.8/5.7/5.9 | 24/24/24 | yes | AP-675 datasheet (omni 3.8/5.7/5.9 dBi); tx power nominal |
 
+## Cisco Catalyst, TP-Link Omada and Ubiquiti UniFi
+
+Each model links to its manufacturer specifications. Values below follow the order of the bands shown. Power is a nominal planning input. Check the exact hardware revision, country, channel, power supply and mounting before deployment. The U6-Mesh profile assumes pole mounting outdoors. Other profiles in this table assume ceiling mounting indoors.
+
+**Wi-Fi 7** models enable EHT rates for compatible clients. The U7-Lite has two bands. The other Wi-Fi 7 models below support 320 MHz on 6 GHz. See [rates, multi-link estimates and measured pattern coverage](RF_VALIDATION.md).
+
+| Manufacturer | Model and source | Hardware | Bands (GHz) | Peak gain (dBi) | Nominal max Tx (dBm) |
+|---|---|---|---|---|---|
+| Cisco Catalyst | [CW9162I](https://www.cisco.com/c/en/us/products/collateral/wireless/catalyst-9100ax-access-points/cat-9162-series-access-points-ds.html) | Wi-Fi 6E | 2.4 / 5 / 6 | 4 / 5 / 5 | 20 / 20 / 20 |
+| Cisco Catalyst | [CW9164I](https://www.cisco.com/c/en/us/products/collateral/wireless/catalyst-9164-series-access-points/catalyst-9164-series-access-points-ds.html) | Wi-Fi 6E | 2.4 / 5 / 6 | 3 / 5 / 4 | 23 / 23 / 23 |
+| Cisco Catalyst | [CW9166I](https://www.cisco.com/c/en/us/products/collateral/wireless/catalyst-9166-series-access-points/catalyst-9166-series-access-points-ds.html) | Wi-Fi 6E | 2.4 / 5 / 6 | 3 / 5 / 4 | 23 / 23 / 23 |
+| TP-Link Omada | [EAP610](https://www.omadanetworks.com/us/business-networking/omada-wifi-ceiling-mount/eap610/) | Wi-Fi 6 | 2.4 / 5 | 4 / 5 | 25 / 25 |
+| TP-Link Omada | [EAP650](https://www.omadanetworks.com/us/business-networking/omada-wifi-ceiling-mount/eap650/) | Wi-Fi 6 | 2.4 / 5 | 4 / 5 | 26 / 25 |
+| TP-Link Omada | [EAP653](https://www.omadanetworks.com/us/business-networking/omada-wifi-ceiling-mount/eap653/) | Wi-Fi 6 | 2.4 / 5 | 4 / 5 | 25 / 25 |
+| TP-Link Omada | [EAP670](https://www.omadanetworks.com/us/business-networking/omada-wifi-ceiling-mount/eap670/) | Wi-Fi 6 | 2.4 / 5 | 4 / 5.5 | 25 / 28 |
+| TP-Link Omada | [EAP773](https://www.omadanetworks.com/us/business-networking/omada-wifi-ceiling-mount/eap773/) | Wi-Fi 7 | 2.4 / 5 / 6 | 4 / 5 / 5 | 25 / 25 / 23 |
+| TP-Link Omada | [EAP783](https://www.omadanetworks.com/us/business-networking/omada-wifi-ceiling-mount/eap783/) | Wi-Fi 7 | 2.4 / 5 / 6 | 4 / 5.5 / 5 | 28 / 28 / 28 |
+| Ubiquiti UniFi | [U6-Plus](https://techspecs.ui.com/unifi/wifi/u6-plus) | Wi-Fi 6 | 2.4 / 5 | 3 / 5.4 | 26 / 26 |
+| Ubiquiti UniFi | [U6-Pro](https://techspecs.ui.com/unifi/wifi/u6-pro) | Wi-Fi 6 | 2.4 / 5 | 4 / 6 | 22 / 26 |
+| Ubiquiti UniFi | [U6-Mesh](https://techspecs.ui.com/unifi/wifi/u6-mesh) | Wi-Fi 6 | 2.4 / 5 | 3 / 5 | 22 / 26 |
+| Ubiquiti UniFi | [U6-Enterprise](https://techspecs.ui.com/unifi/wifi/u6-enterprise) | Wi-Fi 6E | 2.4 / 5 / 6 | 3.2 / 5.3 / 6 | 22 / 26 / 26 |
+| Ubiquiti UniFi | [U7-Lite](https://techspecs.ui.com/unifi/wifi/u7-lite) | Wi-Fi 7 | 2.4 / 5 | 4 / 5 | 23 / 24 |
+| Ubiquiti UniFi | [U7-Pro](https://techspecs.ui.com/unifi/wifi/u7-pro) | Wi-Fi 7 | 2.4 / 5 / 6 | 4 / 6 / 5.8 | 23 / 26 / 23 |
+| Ubiquiti UniFi | [U7-Pro-Max](https://techspecs.ui.com/unifi/wifi/u7-pro-max) | Wi-Fi 7 | 2.4 / 5 / 6 | 4 / 6 / 5.9 | 23 / 29 / 23 |
+| Ubiquiti UniFi | [U7-Pro-XG](https://techspecs.ui.com/unifi/wifi/u7-pro-xg) | Wi-Fi 7 | 2.4 / 5 / 6 | 4 / 5 / 6 | 23 / 26 / 24 |
+
 ## Antenna pattern classes
+
+These are the fallbacks. [Sampled hemisphere data](RF_VALIDATION.md) take priority on supported UniFi models. A project pattern import takes priority over both.
 
 | Class | Used by | Shape |
 |---|---|---|
-| `downtilt_omni` | AP-503/505/515/603/615/617/635/655 | Near-omni azimuth (±1.5–2 dB 4-lobe ripple); elevation peak 30° below the horizon, ~5 dB down at nadir, strong back-lobe attenuation above the ceiling |
+| `downtilt_omni` | AP-503/505/515/603/615/617/635/655 and new indoor profiles | Near-omni azimuth (±1.5–2 dB 4-lobe ripple); elevation peak 30° below the horizon, ~5 dB down at nadir, strong back-lobe attenuation above the ceiling |
 | `wallplate` | AP-505H, AP-605 | Front hemisphere with up to 10 dB front-to-back ratio, elevation peak 10° below the horizon |
 | `dipole` | AP-504, AP-518 (external RP-SMA antennas) | Omni azimuth, elevation peak at the horizon (60° beamwidth, 15 dB sidelobe floor) – change the gain to match the antennas actually fitted |
-| `outdoor_omni` | AP-675 | Omni azimuth, narrow elevation beam (≈ 28°) for pole mounting |
+| `outdoor_omni` | AP-675, U6-Mesh | Omni azimuth, narrow elevation beam (≈ 28°) for pole mounting |
 
 ## Construction materials
 
@@ -59,6 +89,7 @@ The 5 GHz column holds the planning values from the specification (drywall 3, gl
 
 | Client | Std | Bands | SS | Max width | Tx (dBm) | Ant. gain | NF | Roam trigger / Δ | 11k/v/r |
 |---|---|---|---|---|---|---|---|---|---|
+| Wi-Fi 7 laptop (STR) | be | 2.4/5/6 | 2 | 320 | 2.4:18, 5:17, 6:15 | 0.0 | 7.0 | -73 / 8 dB | ✓/✓/✓ |
 | Student Laptop (Intel AX211) | ax | 2.4/5/6 | 2 | 160 | 2.4:18, 5:17, 6:15 | 0.0 | 6.0 | -73 / 8 dB | ✓/✓/✓ |
 | Mobile Device (iPhone 16 Pro class) | ax | 2.4/5/6 | 2 | 160 | 2.4:16, 5:15, 6:13 | -2.0 | 7.0 | -70 / 8 dB | ✓/✓/✓ |
 | Tablet (iPad Pro class) | ax | 2.4/5/6 | 2 | 160 | 2.4:17, 5:16, 6:14 | -1.0 | 6.5 | -70 / 8 dB | ✓/✓/✓ |

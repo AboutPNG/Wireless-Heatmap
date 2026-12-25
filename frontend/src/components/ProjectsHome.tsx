@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { ArrowRight, Building2, FileUp, Plus } from "lucide-react";
 import { api } from "../lib/api";
-import { demoProject, newProject } from "../lib/factory";
+import { DEMO_NAME, demoProject, newProject } from "../lib/factory";
 import { useEditor } from "../store/editor";
 import type { Project } from "../types/project";
 import { LIBRARY } from "../engine/library";
@@ -10,6 +11,17 @@ export function ProjectsHome() {
   const [rows, setRows] = useState<any[] | null>(null);
   const [offline, setOffline] = useState(false);
   const [name, setName] = useState("");
+  const [openingTower, setOpeningTower] = useState(false);
+  const openTower = async () => {
+    setOpeningTower(true);
+    try {
+      const r = await fetch("/northstar.wlanplan");
+      if (!r.ok) throw new Error("Example file unavailable");
+      const project = await api.upload<Project>("/api/projects/import", await r.blob(), "northstar.wlanplan");
+      load(project);
+    } catch(e) { useEditor.getState().notify("error", "Could not open the example tower. " + e); }
+    finally { setOpeningTower(false); }
+  };
   const [central, setCentral] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const load = useEditor((s) => s.load);
@@ -40,23 +52,36 @@ export function ProjectsHome() {
   return (
     <div className="home">
       <div className="home-hero">
-        <div className="brand-lg"><span className="logo-dot" /> Wireless Planner</div>
-        <p>Predictive RF planning, simulation and reporting for HPE Aruba Networking 500 &amp; 600 series access points.</p>
+        <div className="brand-lg"><img src="/arktic.svg" width={39} height={39} alt="" /> Arktic</div>
+        <p>Plan coverage, compare access points and test capacity across every floor.</p>
       </div>
       <div className="home-grid">
         <section className="card">
           <h2>New design</h2>
-          <input placeholder="Project name" value={name} onChange={(e) => setName(e.target.value)} />
+          <input aria-label="Project name" placeholder="Project name" onKeyDown={e => { if (e.key === "Enter") create(newProject(name || "Untitled design")); }} value={name} onChange={(e) => setName(e.target.value)} />
           <div className="row">
-            <button className="primary" onClick={() => create(newProject(name || "Untitled design"))}>Create project</button>
-            <button onClick={() => create(demoProject())}>Open demo school</button>
-            <button onClick={() => fileRef.current?.click()}>Import .wlanplan…</button>
+            <button className="primary" onClick={() => create(newProject(name || "Untitled design"))}><Plus size={16}/> Create project</button>
+
+            <button onClick={() => fileRef.current?.click()}><FileUp size={15}/> Import .wlanplan…</button>
             <button onClick={() => setCentral(true)}>Import Aruba Central export…</button>
             <input ref={fileRef} type="file" accept=".wlanplan,.zip" hidden onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value = ""; if (f) importFile(f); }} />
           </div>
-          <p className="muted small">Library v{LIBRARY.version}: {LIBRARY.ap_models.length} Aruba AP models · {LIBRARY.materials.length} materials · {LIBRARY.clients.length} client profiles</p>
+          <p className="muted small">{LIBRARY.ap_models.length} AP models · Aruba, Cisco, TP-Link and Ubiquiti</p>
         </section>
-        <section className="card">
+        <section className="demo-card">
+          <div>
+            <h2>{DEMO_NAME}</h2>
+            <p>2 floors · 16 access points</p>
+            <button onClick={() => create(demoProject())}>Open demo <ArrowRight size={15}/></button>
+          </div>
+          <img src="/demo.png" alt={`${DEMO_NAME} 5 GHz heatmap`} />
+        </section>
+        <button className="tower-demo" disabled={openingTower} onClick={openTower}>
+          <Building2 size={25}/><strong>Northstar Tower</strong>
+          <span>12 floors · 288 APs · Wi-Fi 7</span>
+          <b>{openingTower ? "Opening…" : "Open demo tower"}</b><ArrowRight size={16}/>
+        </button>
+        <section className="card project-list">
           <h2>Projects</h2>
           {offline && <p className="warn">Backend not reachable – start it with <code>uvicorn app.main:app</code>. You can still work locally.</p>}
           {rows === null ? <p className="muted">Loading…</p> : rows.length === 0 ? <p className="muted">No saved projects yet.</p> : (
@@ -94,7 +119,13 @@ export function ProjectsHome() {
           )}
         </section>
       </div>
+      <HomeNotice />
       {central && <CentralImportDialog onClose={() => setCentral(false)} />}
     </div>
   );
+}
+
+function HomeNotice() {
+  const notice = useEditor(s => s.notice);
+  return notice && <div className={`toast ${notice.kind}`} role="status">{notice.text}</div>;
 }

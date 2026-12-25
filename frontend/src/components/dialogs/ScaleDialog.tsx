@@ -10,6 +10,7 @@ export function rescaleFloor(f: Floor, k: number) {
   f.walls.forEach((w) => { w.points = w.points.map(s); if (w.arc) w.arc = { ...w.arc, cx: w.arc.cx * k, cy: w.arc.cy * k, r: w.arc.r * k }; });
   for (const list of [f.obstacles, f.openings, f.zones, f.rooms]) (list as any[]).forEach((o) => { o.polygon = o.polygon.map(s); });
   f.aps.forEach((a) => { a.x *= k; a.y *= k; });
+  f.readings?.forEach(r => { r.x *= k; r.y *= k; });
   f.clients.forEach((c) => { c.x *= k; c.y *= k; });
   f.paths.forEach((p) => { p.points = p.points.map(s); });
   f.width_m *= k;

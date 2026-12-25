@@ -8,7 +8,7 @@ export const LIBRARY = rawLibrary as unknown as Library;
 function deepMerge<T>(base: T, override: any): T {
   const out: any = structuredClone(base);
   for (const [k, v] of Object.entries(override ?? {})) {
-    if (v && typeof v === "object" && !Array.isArray(v) && out[k] && typeof out[k] === "object" && !Array.isArray(out[k])) {
+    if (v && typeof v === "object" && !Array.isArray(v) && !("h" in v && "v" in v) && out[k] && typeof out[k] === "object" && !Array.isArray(out[k])) {
       out[k] = deepMerge(out[k], v);
     } else out[k] = structuredClone(v);
   }

@@ -76,7 +76,7 @@ def mesh_links(ctx: SimContext, band: str = "5", min_snr: float = 20.0) -> dict:
             g_ab = float(ctx.engine.antenna_gain(a, b.x - a.x, b.y - a.y, b.z - a.z, max(dist3, 1e-6)))
             p = min(p_ab + g_ba, p_ba + g_ab)
             snr = p - nf
-            mcs, rate = phy.select_mcs(np.array([snr]), width, min(a.ss, b.ss), "ax")
+            mcs, rate = phy.select_mcs(np.array([snr]), width, min(a.ss, b.ss), "be" if a.eht and b.eht else "ax")
             usable = snr >= min_snr
             links.append({"a": a.ap_name, "b": b.ap_name, "a_id": a.ap_id, "b_id": b.ap_id,
                           "distance_m": round(dist3, 1), "rssi": round(p, 1), "snr": round(snr, 1),

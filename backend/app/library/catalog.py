@@ -1,7 +1,7 @@
 """Source catalog for the built-in RF library.
 
 This module is the *authoring* source.  ``scripts/build_library.py`` expands it
-(synthesising antenna pattern arrays) into ``shared/rf-library.json`` which is the
+(combining sampled and parametric antenna patterns) into ``shared/rf-library.json`` which is the
 single runtime source of truth for both the Python engine and the TypeScript
 engine in the browser.
 
@@ -14,7 +14,7 @@ checked against the current datasheet for the deployment's regulatory domain.
 Models flagged ``verified: False`` had no public datasheet at build time and are
 modelled on their closest series sibling.
 
-Antenna radiation patterns are *parametric synthetic* patterns that reproduce the
+Where sampled chamber plots are unavailable, parametric patterns reproduce the
 documented shape class (down-tilt omni, wall-plate semi-directional, dipole,
 outdoor omni).  Vendor pattern files (Planet/MSI ``.msi``/``.pln``) can be imported
 per model through the API to replace them.
@@ -76,13 +76,20 @@ HE_RATES = {
     80: [36.0, 72.1, 108.1, 144.1, 216.2, 288.2, 324.3, 360.3, 432.4, 480.4, 540.4, 600.5],
     160: [72.1, 144.1, 216.2, 288.2, 432.4, 576.5, 648.5, 720.6, 864.7, 960.8, 1080.9, 1201.0],
 }
-MCS_SNR_REQ_DB = [4, 7, 9, 12, 16, 20, 21, 22, 27, 29, 32, 34]
+# Full-band EHT, 0.8 us GI. Coded bits per subcarrier include the coding rate.
+EHT_RATES = {
+    w: [round(nsd * b / 13.6, 1) for b in (0.5, 1, 1.5, 2, 3, 4, 4.5, 5, 6, 20/3, 7.5, 25/3, 9, 10)]
+    for w, nsd in ((20, 234), (40, 468), (80, 980), (160, 1960), (320, 3920))
+}
+# The two 4096-QAM thresholds are engineering assumptions, not receiver specs.
+MCS_SNR_REQ_DB = [4, 7, 9, 12, 16, 20, 21, 22, 27, 29, 32, 34, 38, 41]
 MCS_MODULATION = ["BPSK 1/2", "QPSK 1/2", "QPSK 3/4", "16-QAM 1/2", "16-QAM 3/4", "64-QAM 2/3",
                   "64-QAM 3/4", "64-QAM 5/6", "256-QAM 3/4", "256-QAM 5/6", "1024-QAM 3/4",
-                  "1024-QAM 5/6"]
+                  "1024-QAM 5/6", "4096-QAM 3/4", "4096-QAM 5/6"]
 # Standard-specific limits applied on top of the HE table (rates scaled for
 # legacy OFDM symbol duration / GI differences).
 STANDARDS = {
+    "be": {"max_mcs": 13, "rate_scale": 1.0, "max_width": 320},
     "ax": {"max_mcs": 11, "rate_scale": 1.0, "max_width": 160},
     "ac": {"max_mcs": 9, "rate_scale": 0.9, "max_width": 160},
     "n": {"max_mcs": 7, "rate_scale": 0.84, "max_width": 40},
@@ -200,6 +207,11 @@ CLIENTS = [
      "tx_power_dbm": {"2.4": 18, "5": 17, "6": 15}, "antenna_gain_dbi": 0.0, "noise_figure_db": 6.0,
      "roam_threshold_dbm": -73, "roam_delta_db": 8, "supports_11k": True, "supports_11v": True,
      "supports_11r": True, "height_m": 0.9, "color": "#4e79a7"},
+    {"id": "wifi7_str", "name": "Wi-Fi 7 laptop (2×2 STR, 320 MHz)", "category": "laptop", "standard": "be",
+     "bands": ["2.4", "5", "6"], "spatial_streams": 2, "max_width": 320, "mlo": "str",
+     "tx_power_dbm": {"2.4": 18, "5": 17, "6": 15}, "antenna_gain_dbi": 0.0, "noise_figure_db": 7.0,
+     "roam_threshold_dbm": -73, "roam_delta_db": 8, "supports_11k": True, "supports_11v": True,
+     "supports_11r": True, "height_m": 1, "color": "#753abc"},
     {"id": "phone_flagship", "name": "Mobile Device (iPhone 16 Pro class)", "category": "phone", "standard": "ax",
      "bands": ["2.4", "5", "6"], "spatial_streams": 2, "max_width": 160,
      "tx_power_dbm": {"2.4": 16, "5": 15, "6": 13}, "antenna_gain_dbi": -2.0, "noise_figure_db": 7.0,
@@ -365,6 +377,61 @@ AP_MODELS = [
      "source": "AP-675 datasheet (omni 3.8/5.7/5.9 dBi); tx power nominal"},
 ]
 
+# Fixed-band profiles in 2.4 / 5 / 6 GHz order. Keep supported planner
+# widths separate from the advertised aggregate PHY rate (especially EHT).
+for _model in AP_MODELS:
+    _model["vendor"] = "Aruba"
+
+
+def _profile(vendor, model, generation, streams, gains, powers, rate, uplink, watts,
+             *, width5=160, outdoor=False):
+    if vendor == "Ubiquiti":
+        series = "UniFi"
+        url = "https://techspecs.ui.com/unifi/wifi/" + model.lower()
+    elif vendor == "Cisco":
+        series = "Catalyst"
+        n = model[2:6]
+        path = "catalyst-9100ax-access-points/cat-9162" if n == "9162" else f"catalyst-{n}-series-access-points/catalyst-{n}"
+        url = f"https://www.cisco.com/c/en/us/products/collateral/wireless/{path}-series-access-points-ds.html"
+    else:
+        series = "Omada"
+        url = f"https://www.omadanetworks.com/us/business-networking/omada-wifi-ceiling-mount/{model.lower()}/"
+    bands = ("2.4", "5", "6")[:len(streams)]
+    widths = ([20] if vendor == "Cisco" else _W24, [w for w in _W5_160 if w <= width5], _W6 + ([320] if generation == "7" else []))
+    note = "802.11be EHT · 4096-QAM" + (" · 320 MHz on 6 GHz" if len(bands) == 3 else "") if generation == "7" else "802.11ax planning profile."
+    if vendor == "TP-Link":
+        note += " US power limits are nominal per-band maxima. Check sub-band and hardware revision."
+    return {
+        "id": model, "standard": "be" if generation == "7" else "ax", "vendor": vendor, "series": series, "family": f"{vendor} {series}",
+        "wifi": f"Wi-Fi {generation}", "description": note, "antenna_type": "Integrated omni",
+        "environment": "outdoor" if outdoor else "indoor", "mounting": "pole" if outdoor else "ceiling",
+        "radios": [_radio(i, [b], {b: streams[i]}, {b: widths[i]}) for i, b in enumerate(bands)],
+        "max_tx_dbm": dict(zip(bands, powers, strict=True)), "gain_dbi": dict(zip(bands, gains, strict=True)),
+        "pattern": OUTDOOR_OMNI if outdoor else CEILING, "max_data_rate_mbps": rate,
+        "uplink": uplink, "power_draw_w": watts, "verified": True, "source": url,
+    }
+
+
+AP_MODELS.extend([
+    _profile("Cisco", "CW9162I", "6E", (2, 2, 2), (4, 5, 5), (20, 20, 20), 3900, "2.5 GbE", 25.5, width5=80),
+    _profile("Cisco", "CW9164I", "6E", (2, 4, 4), (3, 5, 4), (23, 23, 23), 7490, "2.5 GbE", 30, width5=80),
+    _profile("Cisco", "CW9166I", "6E", (4, 4, 4), (3, 5, 4), (23, 23, 23), 7780, "5 GbE", 30.5, width5=80),
+    _profile("TP-Link", "EAP610", "6", (2, 2), (4, 5), (25, 25), 1775, "1 GbE", 11, width5=80),
+    _profile("TP-Link", "EAP650", "6", (2, 2), (4, 5), (26, 25), 2976, "1 GbE", 15.5),
+    _profile("TP-Link", "EAP653", "6", (2, 2), (4, 5), (25, 25), 2976, "1 GbE", 15.5),
+    _profile("TP-Link", "EAP670", "6", (2, 4), (4, 5.5), (25, 28), 5378, "2.5 GbE", 22.3),
+    _profile("TP-Link", "EAP773", "7", (2, 2, 2), (4, 5, 5), (25, 25, 23), 10777, "10 GbE", 25.4),
+    _profile("TP-Link", "EAP783", "7", (4, 4, 4), (4, 5.5, 5), (28, 28, 28), 21536, "2× 10 GbE", 39),
+    _profile("Ubiquiti", "U6-Plus", "6", (2, 2), (3, 5.4), (26, 26), 2974, "1 GbE", 9),
+    _profile("Ubiquiti", "U6-Pro", "6", (2, 4), (4, 6), (22, 26), 5374, "1 GbE", 13),
+    _profile("Ubiquiti", "U6-Mesh", "6", (2, 4), (3, 5), (22, 26), 5374, "1 GbE", 13, outdoor=True),
+    _profile("Ubiquiti", "U6-Enterprise", "6E", (2, 4, 4), (3.2, 5.3, 6), (22, 26, 26), 10174, "2.5 GbE", 22),
+    _profile("Ubiquiti", "U7-Lite", "7", (2, 2), (4, 5), (23, 24), 4988, "2.5 GbE", 13),
+    _profile("Ubiquiti", "U7-Pro", "7", (2, 2, 2), (4, 6, 5.8), (23, 26, 23), 10788, "2.5 GbE", 21),
+    _profile("Ubiquiti", "U7-Pro-Max", "7", (2, 4, 2), (4, 6, 5.9), (23, 29, 23), 15088, "2.5 GbE", 25),
+    _profile("Ubiquiti", "U7-Pro-XG", "7", (2, 2, 2), (4, 5, 6), (23, 26, 24), 10788, "10 GbE", 22),
+])
+
 DEFAULT_TX_DBM = {"2.4": 12.0, "5": 18.0, "6": 18.0}
 DEFAULT_CHANNEL = {"2.4": 1, "5": 36, "6": 5}
 DEFAULT_WIDTH = {"2.4": 20, "5": 40, "6": 80}
@@ -386,10 +453,13 @@ METRIC_DEFS = [
     {"id": "sinr", "label": "SINR (incl. interference)", "unit": "dB", "kind": "step", "stops": _SNR_STOPS},
     {"id": "data_rate", "label": "PHY data rate", "unit": "Mbps", "kind": "continuous",
      "stops": [[1, "#d73027", "1"], [50, "#fc8d59", "50"], [150, "#fee08b", "150"], [400, "#91cf60", "400"],
-               [800, "#1a9850", "800"], [1500, "#00441b", "1500+"]]},
+               [800, "#1a9850", "800"], [1500, "#00441b", "1500"], [3000, "#126ba5", "3000"], [5700, "#43298a", "5700+"]]},
+    {"id": "mlo_phy", "label": "Wi-Fi 7 · STR pair (5 + 6 GHz)", "unit": "Mbps", "kind": "continuous",
+     "stops": [[0, "#c5cedb", "No pair"], [1, "#de793e", "1"], [600, "#f7cc50", "600"], [1200, "#70cf78", "1200"],
+               [2500, "#0ba899", "2500"], [4000, "#1471af", "4000"], [6000, "#482879", "6000+"]]},
     {"id": "mcs", "label": "MCS index", "unit": "", "kind": "step",
      "stops": [[0, "#d73027", "0–1 (BPSK/QPSK)"], [2, "#fc8d59", "2–3"], [4, "#fee08b", "4–5 (16/64-QAM)"],
-               [6, "#91cf60", "6–7 (64-QAM)"], [8, "#1a9850", "8–9 (256-QAM)"], [10, "#00441b", "10–11 (1024-QAM)"]]},
+               [6, "#91cf60", "6–7 (64-QAM)"], [8, "#1a9850", "8–9 (256-QAM)"], [10, "#00441b", "10–11 (1024-QAM)"], [12, "#512ba4", "12–13 (4096-QAM)"]]},
     {"id": "capacity", "label": "Available throughput", "unit": "Mbps", "kind": "continuous",
      "stops": [[1, "#d73027", "1"], [25, "#fc8d59", "25"], [75, "#fee08b", "75"], [200, "#91cf60", "200"],
                [500, "#1a9850", "500+"]]},

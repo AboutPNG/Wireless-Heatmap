@@ -1,9 +1,9 @@
 {
  "openapi": "3.1.0",
  "info": {
-  "title": "Wireless Planner \u2013 Predictive Wi-Fi Design API",
-  "description": "Predictive RF planning, simulation and reporting for HPE Aruba Networking 500/600 series access points. All coordinates are metres in floor-local space (origin top-left, +y down).",
-  "version": "1.0.0"
+  "title": "Arktic \u2013 Predictive Wi-Fi Design API",
+  "description": "Predictive RF planning, simulation and reporting for multivendor Wi-Fi access points. All coordinates are metres in floor-local space (origin top-left, +y down).",
+  "version": "1.2.0-rc.1"
  },
  "paths": {
   "/api/health": {
@@ -13,40 +13,12 @@
     ],
     "summary": "Health",
     "operationId": "health_api_health_get",
-    "parameters": [
-     {
-      "name": "x-api-key",
-      "in": "header",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "X-Api-Key"
-      }
-     }
-    ],
     "responses": {
      "200": {
       "description": "Successful Response",
       "content": {
        "application/json": {
         "schema": {}
-       }
-      }
-     },
-     "422": {
-      "description": "Validation Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
        }
       }
      }
@@ -1464,6 +1436,63 @@
     }
    }
   },
+  "/api/simulate/calibrate": {
+   "post": {
+    "tags": [
+     "simulation"
+    ],
+    "summary": "Calibrate",
+    "operationId": "calibrate_api_simulate_calibrate_post",
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CalibrationReq"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/simulate/point": {
    "post": {
     "tags": [
@@ -2600,6 +2629,95 @@
     "type": "object",
     "title": "Building"
    },
+   "Calibration": {
+    "properties": {
+     "offset_db": {
+      "type": "number",
+      "maximum": 15.0,
+      "minimum": -15.0,
+      "title": "Offset Db"
+     },
+     "slope_db": {
+      "type": "number",
+      "maximum": 10.0,
+      "minimum": -10.0,
+      "title": "Slope Db"
+     },
+     "count": {
+      "type": "integer",
+      "minimum": 3.0,
+      "title": "Count"
+     },
+     "floor_id": {
+      "type": "string",
+      "title": "Floor Id"
+     },
+     "before_db": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Before Db"
+     },
+     "validation_db": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Validation Db"
+     }
+    },
+    "type": "object",
+    "required": [
+     "offset_db",
+     "slope_db",
+     "count",
+     "floor_id",
+     "before_db",
+     "validation_db"
+    ],
+    "title": "Calibration"
+   },
+   "CalibrationReq": {
+    "properties": {
+     "project": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Project"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "project_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project Id"
+     },
+     "floor_id": {
+      "type": "string",
+      "title": "Floor Id"
+     },
+     "band": {
+      "type": "string",
+      "enum": [
+       "2.4",
+       "5",
+       "6"
+      ],
+      "title": "Band"
+     }
+    },
+    "type": "object",
+    "required": [
+     "floor_id",
+     "band"
+    ],
+    "title": "CalibrationReq"
+   },
    "ChannelReq": {
     "properties": {
      "project": {
@@ -2774,6 +2892,14 @@
    },
    "Floor": {
     "properties": {
+     "readings": {
+      "items": {
+       "$ref": "#/components/schemas/Reading"
+      },
+      "type": "array",
+      "maxItems": 3000,
+      "title": "Readings"
+     },
      "id": {
       "type": "string",
       "title": "Id"
@@ -2825,11 +2951,13 @@
      },
      "width_m": {
       "type": "number",
+      "exclusiveMinimum": 0.0,
       "title": "Width M",
       "default": 50.0
      },
      "depth_m": {
       "type": "number",
+      "exclusiveMinimum": 0.0,
       "title": "Depth M",
       "default": 30.0
      },
@@ -2986,27 +3114,6 @@
    },
    "GenerateSpec": {
     "properties": {
-     "project": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/Project"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "project_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Project Id"
-     },
      "count": {
       "type": "integer",
       "maximum": 50000.0,
@@ -3122,7 +3229,8 @@
      "resolution_m": {
       "anyOf": [
        {
-        "type": "number"
+        "type": "number",
+        "exclusiveMinimum": 0.0
        },
        {
         "type": "null"
@@ -3366,7 +3474,9 @@
      "coverage_goal_pct": {
       "anyOf": [
        {
-        "type": "number"
+        "type": "number",
+        "maximum": 100.0,
+        "exclusiveMinimum": 0.0
        },
        {
         "type": "null"
@@ -3376,6 +3486,7 @@
      },
      "mount_height_m": {
       "type": "number",
+      "exclusiveMinimum": 0.0,
       "title": "Mount Height M",
       "default": 3.0
      },
@@ -3393,7 +3504,8 @@
       "anyOf": [
        {
         "type": "number",
-        "maximum": 120.0
+        "maximum": 120.0,
+        "exclusiveMinimum": 0.0
        },
        {
         "type": "null"
@@ -3681,6 +3793,29 @@
    },
    "PropagationSettings": {
     "properties": {
+     "calibration": {
+      "additionalProperties": {
+       "$ref": "#/components/schemas/Calibration"
+      },
+      "propertyNames": {
+       "enum": [
+        "2.4",
+        "5",
+        "6"
+       ]
+      },
+      "type": "object",
+      "title": "Calibration"
+     },
+     "reference_phy": {
+      "type": "string",
+      "enum": [
+       "be",
+       "ax"
+      ],
+      "title": "Reference Phy",
+      "default": "be"
+     },
      "model": {
       "type": "string",
       "enum": [
@@ -3722,7 +3857,8 @@
      "breakpoint_m": {
       "anyOf": [
        {
-        "type": "number"
+        "type": "number",
+        "exclusiveMinimum": 0.0
        },
        {
         "type": "null"
@@ -3767,6 +3903,7 @@
      },
      "grid_resolution_m": {
       "type": "number",
+      "exclusiveMinimum": 0.0,
       "title": "Grid Resolution M",
       "default": 0.5
      },
@@ -3860,6 +3997,53 @@
     },
     "type": "object",
     "title": "Radio"
+   },
+   "Reading": {
+    "properties": {
+     "ap_id": {
+      "type": "string",
+      "title": "Ap Id"
+     },
+     "band": {
+      "type": "string",
+      "enum": [
+       "2.4",
+       "5",
+       "6"
+      ],
+      "title": "Band"
+     },
+     "slot": {
+      "type": "integer",
+      "title": "Slot"
+     },
+     "x": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "X"
+     },
+     "y": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Y"
+     },
+     "rssi": {
+      "type": "number",
+      "maximum": -1.0,
+      "minimum": -120.0,
+      "title": "Rssi"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ap_id",
+     "band",
+     "slot",
+     "x",
+     "y",
+     "rssi"
+    ],
+    "title": "Reading"
    },
    "ReportReq": {
     "properties": {

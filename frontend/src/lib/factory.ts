@@ -63,10 +63,11 @@ export function nextApName(project: Project, floor: Floor): string {
   }
 }
 
-/** Demo project used for first-run and tests: a two-storey school wing. */
+export const DEMO_NAME = "Project demo";
+
 export function demoProject(): Project {
-  const p = newProject("Demo — Example High School");
-  p.customer = { name: "Example School District", contact: "IT Services", email: "", site: "Main Building", notes: "Fictional sample project" };
+  const p = newProject(DEMO_NAME);
+  p.customer = { name: "", contact: "IT Services", email: "", site: "Main Building", notes: "Fictional sample project" };
   p.design_profile = "high_density";
   p.settings.environment = "education";
   const lib = new ResolvedLibrary(p);

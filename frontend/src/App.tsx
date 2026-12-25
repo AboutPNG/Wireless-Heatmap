@@ -1,19 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { newFloor } from "./lib/factory";
 import { ApiError, api } from "./lib/api";
 import { useEditor } from "./store/editor";
 import { useSimulationDriver } from "./store/sim";
 import { ProjectsHome } from "./components/ProjectsHome";
 import { TopBar } from "./components/TopBar";
-import { Toolbar } from "./components/Toolbar";
+import { Toolbar, ToolOptionsBar } from "./components/Toolbar";
 import { FloorPanel } from "./components/FloorPanel";
 import { MapCanvas } from "./components/MapCanvas";
 import { RightPanel } from "./components/RightPanel";
 import { Legend } from "./components/Legend";
 import { Dashboard } from "./components/Dashboard";
 import { LibraryView } from "./components/LibraryView";
-import { View3D } from "./components/View3D";
+
 import { ScaleDialog } from "./components/dialogs/ScaleDialog";
 import type { Project } from "./types/project";
+
+const View3D = lazy(() => import("./components/View3D").then(module => ({ default: module.View3D })));
 
 const LOCAL_KEY = (id: string) => `arubaplan.project.${id}`;
 
@@ -85,24 +88,28 @@ function useAutosave() {
 export default function App() {
   const project = useEditor((s) => s.project);
   const panel = useEditor((s) => s.panel);
+  const showFloors = useEditor(s => s.showFloors);
+  const showInspector = useEditor(s => s.showInspector);
   const notice = useEditor((s) => s.notice);
+  const [initialQuery] = useState(() => new URLSearchParams(location.search));
   const [scaleDist, setScaleDist] = useState<number | null>(null);
   useSimulationDriver();
   useAutosave();
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
+    const params = initialQuery;
     const id = params.get("project");
     const panel = params.get("panel");
     if (panel && ["design", "dashboard", "library", "3d"].includes(panel)) useEditor.getState().set("panel", panel as any);
     if (id && !project) {
       let cancelled = false;
-      api.getProject(id).then((p) => { if (!cancelled) useEditor.getState().load(p); }).catch(() => {
-        if (cancelled) return;
+      api.getProject(id).then((p) => { if (!cancelled && !useEditor.getState().project) useEditor.getState().load(p); }).catch(() => {
+        if (cancelled || useEditor.getState().project) return;
         try {
           const local = localStorage.getItem(LOCAL_KEY(id));
-          if (local) useEditor.getState().load(JSON.parse(local) as Project);
+          if (local) { useEditor.getState().load(JSON.parse(local) as Project); return; }
         } catch { /* ignore corrupt local cache or storage errors */ }
+        useEditor.getState().notify("error", "Could not restore the requested project.");
       });
       return () => { cancelled = true; };
     }
@@ -113,28 +120,37 @@ export default function App() {
     if (project) url.searchParams.set("project", project.id);
     else url.searchParams.delete("project");
     history.replaceState(null, "", url);
-    document.title = project ? `${project.name} — Wireless Planner` : "Wireless Planner — Predictive Wi-Fi Design";
+    document.title = project ? `${project.name} — Arktic` : "Arktic — Predictive Wi-Fi Design";
   }, [project?.id, project?.name]);
 
   if (!project) return <ProjectsHome />;
+  if (!project.floors.length) return <div className="home"><h2>{project.name}</h2>
+    <p>This design has no floors.</p>
+    <button className="primary" onClick={() => {
+      const floor = newFloor({ building_id: project.buildings[0]?.id ?? "b_main" });
+      const editor = useEditor.getState();
+      editor.mutate(d => { d.floors.push(floor); });
+      editor.set("floorId", floor.id);
+    }}>Add first floor</button> <button onClick={useEditor.getState().close}>All projects</button></div>;
   return (
     <div className="app">
       <TopBar />
       <div className="workspace">
         {panel === "design" && <Toolbar />}
-        {panel === "design" && <FloorPanel />}
+        {panel === "design" && showFloors && <FloorPanel />}
         <main className="center">
           {panel === "design" && (
             <>
+              <ToolOptionsBar />
               <MapCanvas onScaleMeasured={setScaleDist} />
               <Legend />
             </>
           )}
           {panel === "dashboard" && <Dashboard />}
           {panel === "library" && <LibraryView />}
-          {panel === "3d" && <View3D />}
+          {panel === "3d" && <Suspense fallback={<p>Loading 3D view…</p>}><View3D /></Suspense>}
         </main>
-        {panel === "design" && <RightPanel />}
+        {panel === "design" && showInspector && <RightPanel />}
       </div>
       {scaleDist !== null && <ScaleDialog measuredM={scaleDist} onClose={() => setScaleDist(null)} />}
       {notice && <div className={`toast ${notice.kind}`} role="status">{notice.text}</div>}

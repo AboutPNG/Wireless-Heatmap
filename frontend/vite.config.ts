@@ -9,7 +9,7 @@ export default defineConfig({
     port: 5173,
     host: "127.0.0.1",
     fs: { allow: [path.resolve(import.meta.dirname, "..")] },
-    proxy: { "/api": { target: "http://127.0.0.1:8000", changeOrigin: true } },
+    proxy: { "/api": { target: process.env.ARKTIC_API_TARGET || "http://127.0.0.1:8000", changeOrigin: true } },
   },
   worker: { format: "es" },
   build: { target: "es2022", chunkSizeWarningLimit: 2000, sourcemap: true },

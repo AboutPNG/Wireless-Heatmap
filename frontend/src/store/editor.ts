@@ -4,13 +4,13 @@ import type { Band, Floor, Project, Pt } from "../types/project";
 
 export type Tool =
   | "select" | "pan" | "scale" | "measure" | "wall" | "arc" | "obstacle" | "opening" | "zone" | "room" | "ap"
-  | "client" | "path" | "inspect" | "align";
+  | "client" | "path" | "inspect" | "survey" | "align";
 
 export type EntityKind = "ap" | "wall" | "room" | "zone" | "obstacle" | "opening" | "client" | "path";
 export interface Selection { kind: EntityKind; id: string }
 
 export interface ViewOptions {
-  showHeat: boolean; heatOpacity: number; planOpacity: number; grayscalePlan: boolean; smooth: boolean; contours: boolean;
+  continuousRssi: boolean; showHeat: boolean; heatOpacity: number; planOpacity: number; grayscalePlan: boolean; smooth: boolean; contours: boolean;
   showWalls: boolean; showRooms: boolean; showZones: boolean; showAps: boolean; showLabels: boolean; showClients: boolean;
   showGrid: boolean; showRulers: boolean; showPaths: boolean; outsideAlpha: number; showOtherFloorAps: boolean;
 }
@@ -36,6 +36,8 @@ interface EditorState {
   selection: Selection | null;
   view: ViewOptions;
   panel: Panel;
+  showFloors: boolean;
+  showInspector: boolean;
   inspect: Pt | null;
   history: Project[];
   future: Project[];
@@ -50,7 +52,7 @@ interface EditorState {
   mutate(fn: (draft: Project) => void, opts?: { transient?: boolean }): void;
   beginTransient(): void;
   endTransient(): void;
-  mutateFloor(fn: (f: Floor, draft: Project) => void, opts?: { transient?: boolean }): void;
+  mutateFloor(fn: (f: Floor) => void, opts?: { transient?: boolean }): void;
   undo(): void;
   redo(): void;
   set<K extends keyof EditorState>(k: K, v: EditorState[K]): void;
@@ -76,10 +78,12 @@ export const useEditor = create<EditorState>((set, get) => ({
   toolOpts: { materialId: "drywall", apModelId: "AP-635", clientTypeId: "laptop_ax211", zoneKind: "coverage", shape: "rect",
     orthoSnap: true, snap: true, obstacleMode: "edges" },
   selection: null,
-  view: { showHeat: true, heatOpacity: 0.62, planOpacity: 1, grayscalePlan: false, smooth: true, contours: true, showWalls: true,
+  view: { continuousRssi: true, showHeat: true, heatOpacity: 0.8, planOpacity: 1, grayscalePlan: false, smooth: true, contours: true, showWalls: true,
     showRooms: true, showZones: true, showAps: true, showLabels: true, showClients: true, showGrid: false, showRulers: true,
     showPaths: true, outsideAlpha: 0.25, showOtherFloorAps: true },
   panel: "design",
+  showFloors: typeof window === "undefined" || window.innerWidth >= 1150,
+  showInspector: typeof window === "undefined" || window.innerWidth >= 850,
   inspect: null,
   history: [],
   future: [],
@@ -95,7 +99,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       saveError: null, transientBase: null, computing: false, lastCompute: null, roamResult: null });
   },
   close() {
-    set({ project: null, floorId: null, selection: null, history: [], future: [], transientBase: null,
+    set({ project: null, panel: "design", tool: "select", floorId: null, selection: null, history: [], future: [], transientBase: null,
       dirty: false, saveState: "idle", saveError: null, roamResult: null, inspect: null, computing: false,
       lastCompute: null, notice: null });
   },
@@ -122,11 +126,16 @@ export const useEditor = create<EditorState>((set, get) => ({
     if (base !== get().project) set({ history: [...get().history.slice(-(HISTORY_LIMIT - 1)), base], future: [] });
   },
   mutateFloor(fn, opts) {
-    const fid = get().floorId;
-    get().mutate((d) => {
-      const f = d.floors.find((x) => x.id === fid);
-      if (f) fn(f, d);
-    }, opts);
+    const { project, floorId, transientBase, history } = get();
+    const floor = currentFloor({ project, floorId });
+    if (!project || !floor) return;
+    // Keep untouched floors, RF settings and custom patterns shared across history.
+    const draft = structuredClone(floor);
+    fn(draft);
+    const next = { ...project, floors: project.floors.map(f => f === floor ? draft : f) };
+    const undo = opts?.transient || transientBase ? {} :
+      { history: [...history.slice(-(HISTORY_LIMIT - 1)), project], future: [] };
+    set({ project: next, dirty: true, roamResult: null, ...undo });
   },
   undo() {
     const { history, project, future, floorId } = get();
@@ -146,6 +155,7 @@ export const useEditor = create<EditorState>((set, get) => ({
       roamResult: null, inspect: null });
   },
   set(k, v) {
+    if (k === "floorId") set({ selection: null, inspect: null });
     set({ [k]: v } as any);
   },
   setView(patch) {

@@ -20,7 +20,7 @@ P(p) = Ptx_eff + G_ap(az, el) − L_dist(d3) − L_walls − L_volumes − L_flo
 
 * **Ptx_eff** = min(configured Tx, model max conducted, regulatory EIRP cap − peak gain).
   EIRP caps: US 2.4 GHz 36 dBm; 5 GHz UNII-1/3 36 dBm, DFS 30 dBm; 6 GHz LPI = min(5 dBm/MHz + 10·log10(BW), 30). ETSI: 20 / 23 / 30 dBm; 6 GHz LPI 10 dBm/MHz capped at 23 dBm.
-* **Antenna gain**: `G = G_peak − min(H[az] + V[el], 40)` with separable 360-sample azimuth and 181-sample elevation attenuation patterns (linear interpolation). `az` is measured clockwise from the AP's azimuth; `el` = atan2(z_rx − z_ap, d2) + downtilt (−90 = nadir).
+* **Antenna gain** uses bilinear interpolation of sampled hemisphere loss where available. See [antenna data and survey correction](RF_VALIDATION.md). The fallback is `G = G_peak − min(H[az] + V[el], 40)` with separable 360-sample azimuth and 181-sample elevation attenuation patterns (linear interpolation). `az` is measured clockwise from the AP's azimuth; `el` = atan2(z_rx − z_ap, d2) + downtilt (−90 = nadir).
 * **Distance term** (d3 clamped ≥ 1 m, f = centre frequency of the bonded block):
   * `hybrid`, `log_distance` — dual-slope: `FSPL(1 m) + 10·n1·log10(d)` up to the breakpoint, then `+ 10·n2·log10(d/bp)`. Environment presets (office, education, healthcare, open office, high density, residential, outdoor, free space) set n1/n2/bp; walls are explicit so exponents describe clutter only.
   * `cost231` — COST-231 multi-wall model: free space + Σ walls + non-linear floor term.
@@ -49,7 +49,7 @@ Given all radios within `floor_bleed_floors` floors:
 | Channel overlap | fraction of a transmitter's in-band power falling in the receiver channel, integrating the 802.11 OFDM spectral mask (0 dBr to ±(BW/2−1), −20 dBr at BW/2+1, −28 at BW, −40 at 1.5·BW) |
 | CCI | count of other radios with the same primary channel heard ≥ CCA (−82 dBm) |
 | ACI | radios with partial spectral overlap (different primary) whose overlapped power ≥ CCA |
-| MCS / PHY rate | highest 802.11ax MCS whose SNR requirement ≤ SINR; requirement = minimum-sensitivity + 86 dB → [4, 7, 9, 12, 16, 20, 21, 22, 27, 29, 32, 34] dB; rate from the HE table (0.8 µs GI) × spatial streams; Wi-Fi 5/4 clients capped at MCS 9/7 |
+| MCS / PHY rate | Select the highest allowed MCS at the predicted SINR. EHT supports MCS 12 and 13 and up to 320 MHz. [Rate assumptions and STR behaviour](RF_VALIDATION.md) |
 | Secondary / roaming overlap | second-strongest distinct AP |
 | Coverage count | APs ≥ target RSSI (≥ 4 flagged as over-coverage) |
 | Requirement failures | bit flags: RSSI, SNR, secondary, CCI, data rate vs the design profile |
@@ -72,7 +72,7 @@ For each room: clients = people × devices/person, split by the client mix and s
 
 ## 4. Simulated clients
 
-Each virtual client (laptop AX211, phone, tablet, 1×1 IoT, VoWLAN handset, Wi-Fi 5 laptop, custom) is evaluated at its location with its own radio: band choice, serving AP, RSSI/SNR/SINR including antenna gain & noise figure, MCS and PHY rate, retry and loss, roaming candidates (within 10 dB of best and ≥ −80 dBm), uplink RSSI at the AP (`RSSI − Ptx_AP + Ptx_client`) and AP/client power imbalance. 10 000 clients evaluate in ~0.1 s in the backend and ~1 s including painting in the browser.
+Each virtual client (laptop AX211, phone, tablet, 1×1 IoT, VoWLAN handset, Wi-Fi 5 laptop, custom) is evaluated at its location with its own radio: band choice, serving AP, RSSI/SNR/SINR including antenna gain & noise figure, MCS and PHY rate, retry and loss, roaming candidates (within 10 dB of best and ≥ −80 dBm), uplink RSSI at the AP (`RSSI − Ptx_AP + Ptx_client`) and AP/client power imbalance. The Wi-Fi 7 STR profile supports a separate dual-link estimate. The [12,000-client test](stress/README.md) evaluates clients and capacity by floor.
 
 ## 5. Roaming analyser
 
@@ -87,14 +87,14 @@ Each path is simulated with no fast-roaming features, each feature alone and all
 
 ## 6. Automatic AP placement
 
-**Area to cover**: the union of *include* (coverage) zones when any are drawn; otherwise the *building footprint* – raster cells (0.5 m) with a wall on all four sides, which drops the empty margins and notches of a floor plan – plus rooms. *Exclude* zones are always removed. *No-AP* zones never receive APs and, by default, are also removed from the coverage target (option: still require coverage there, e.g. stairwells). The same footprint is used for heatmap dimming and coverage statistics in both engines.
+**Area to cover**: the union of *include* (coverage) zones when any are drawn; otherwise the *building footprint* – raster cells (0.5 m, coarser on very large plans) with a wall on all four sides, which drops the empty margins and notches of a floor plan – plus rooms. *Exclude* zones are always removed. *No-AP* zones never receive APs and, by default, are also removed from the coverage target (option: still require coverage there, e.g. stairwells). The same footprint is used for heatmap dimming and coverage statistics in both engines.
 
 1. Candidate sites: lattice inside the area to cover (spacing 2.5–3 m, enlarged on big floors) plus room centroids; excluded inside exclusion/no-AP zones and obstacles and within 0.4 m of walls.
 2. Signal matrix `R[c, g]` for every candidate and evaluation point (fast fidelity, threaded).
-3. **Minimum AP count — exact ILP** solved with HiGHS (`scipy.optimize.milp`):
-   `min Σ cost_c x_c` s.t. `Σ_c A[g,c] x_c ≥ k_g y_g`, `Σ w_g y_g ≥ goal · Σ w_g`, binary x, y, where `A = R ≥ target`, k = 1 (2 for voice / high density). Evaluation points with identical coverage signatures are merged (weights `w_g`), shrinking the model by 1–2 orders of magnitude. Room centroids get a small cost discount in capacity / HD modes. A greedy max-coverage solution is always computed first; the ILP runs on its own time budget (started after the signal matrix is built) and is used only when it needs fewer APs than greedy. Previously the matrix could consume most of the budget, leaving the ILP seconds to return a poor first incumbent (e.g. 100 APs where 10 suffice).
+3. **AP count optimisation** solved with HiGHS (`scipy.optimize.milp`):
+   `min Σ cost_c x_c` s.t. `Σ_c A[g,c] x_c ≥ k_g y_g`, `Σ w_g y_g ≥ goal · Σ w_g`, binary x, y, where `A = R ≥ target`, k = 1 (2 for voice / high density). Evaluation points with identical coverage signatures are merged (weights `w_g`), shrinking the model by 1–2 orders of magnitude. Room centroids get a small cost discount in capacity / HD modes. A greedy solution is computed first. HiGHS uses a 3% relative gap tolerance and runs only if there is room for improvement and the merged matrix has at most one million entries. A smaller ILP solution must meet the coverage goal to replace the greedy result. Candidate and receiver sampling, time limits and local refinement mean the final plan has no global minimum guarantee.
 4. **Local search**: drop redundant APs, then move APs to neighbouring candidates while the objective `coverage − 0.15 · oversaturation + 0.05 · secondary` improves.
-5. **Capacity / high-density modes**: run the capacity engine, add an AP at the centroid of the most loaded room until no 5/6 GHz radio exceeds the airtime limit (60 % capacity, 50 % HD); channels are re-planned inside the loop so new APs actually relieve contention.
+5. Voice checks that each dual-covered point also has a primary above the target. It adds sites to address primary gaps. Capacity and high-density modes add sites near busy rooms, re-planning channels and checking airtime (60% capacity, 50% HD) for up to 12 iterations within the search budget.
 6. Channels are assigned to the result automatically.
 
 Modes: Coverage (18 dBm), Capacity (15 dBm), High Density (12 dBm, −60 dBm, k = 2), Voice (15 dBm, −65 dBm primary, −67 dBm secondary with k = 2).
@@ -104,7 +104,7 @@ Modes: Coverage (18 dBm), Capacity (15 dBm), High Density (12 dBm, −60 dBm, k 
 1. **Interference graph** over all access radios of a band on all floors: `W[i, j]` = area (m²) where *i* serves and *j* is heard ≥ CCA, plus the reverse.
 2. **Candidate blocks** per width for the regulatory domain: 2.4 GHz 1/6/11 (1/5/9/13 for ETSI); 5 GHz with DFS on/off, weather-radar 120–128 excluded by default, optional UNII-4; 6 GHz primaries on preferred scanning channels (PSC). Each radio's width is capped at its model's maximum.
 3. **Assignment**: DSATUR-style greedy (heaviest radios first) then simulated annealing and a greedy polish minimising `Σ W[i,j] · overlap(block_i, block_j) + DFS penalty` (overlap = spectral overlap, halved for different primaries because secondary-channel CCA is −62 dBm). The DFS penalty is small normally and large in voice designs, so DFS is only used when it lowers contention.
-4. **Auto width**: each width is scored `Σ gain(W) · (1 − 0.7 · contention_i)` with gain 1/2/4/8 × 0.85^log2(W/20) (SNR loss per doubling); the best score wins (high density is limited to ≤ 40 MHz).
+4. **Auto width**: each width is scored `Σ gain(W) · (1 − 0.7 · contention_i)` with gain 1/2/4/8/16 × 0.85^log2(W/20) (SNR loss per doubling); the best score wins (high density is limited to ≤ 40 MHz).
 5. **2.4 GHz radio reduction**: when average co-channel APs exceed 1, radios with the least unique coverage are disabled greedily while ≥ 95 % of every floor keeps −70 dBm.
 6. Output: assignments with before/after, per-radio contention %, remaining CCI/ACI conflicts, DFS count.
 
@@ -119,7 +119,7 @@ RSSI scales 1:1 with Tx power, so radio grids are computed once and powers are o
 
 ## 10. Known limitations
 
-* Antenna patterns are parametric reproductions of each model's documented pattern class. Import the vendor `.msi`/`.pln` files (AP Library → Import pattern) for exact patterns.
+* Sampled chamber data cover selected models, angles and frequencies. See [pattern provenance](RF_VALIDATION.md) before applying a model to an installation.
 * Reflections are first-order and diffraction is single-corner; there is no full 3-D ray launching.
 * Wall auto-detection finds axis-aligned straight walls; diagonal and curved walls must be traced.
 * Predictions must be validated with a post-installation survey; the reports state this.

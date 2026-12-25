@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build GitHub release archives into ./release:
-#   wireless-planner-<version>-src.tar.gz     source only (what a git tag would contain)
-#   wireless-planner-<version>-bundle.tar.gz  source + prebuilt frontend (run with Python only)
+#   arktic-<version>-src.tar.gz     source only (what a git tag would contain)
+#   arktic-<version>-bundle.tar.gz  source + prebuilt frontend (run with Python only)
 #   SHA256SUMS
 # Only an allow-list of project paths is packaged, so local data (data/), editor settings
 # (.claude/), .env files and dependencies can never end up in an archive.
@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 VERSION="${1:-$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' frontend/package.json | head -1)}"
-NAME="wireless-planner-${VERSION}"
+NAME="arktic-${VERSION}"
 OUT="$ROOT/release"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -34,7 +34,7 @@ fi
 
 # archives must not record the local user/group (tar stores owner names by default)
 TAROPTS=(--owner=0 --group=0 --numeric-owner --mode='u+rwX,go+rX,go-w' --sort=name)
-rm -rf "$OUT" && mkdir -p "$OUT"
+mkdir -p "$OUT"
 tar "${TAROPTS[@]}" -C "$STAGE" -czf "$OUT/${NAME}-src.tar.gz" "$NAME"
 
 # --- bundle: add a fresh production build of the frontend

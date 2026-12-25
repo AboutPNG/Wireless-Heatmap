@@ -124,9 +124,9 @@ export class HeatmapRenderer {
   private heat: HeatLayer | null = null;
   private fallbackHeat: HTMLCanvasElement | null = null;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, software = false) {
     this.canvas = canvas;
-    const gl = canvas.getContext("webgl2", { premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: false });
+    const gl = software ? null : canvas.getContext("webgl2", { premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false });
     if (gl) {
       try {
         this.planProg = compile(gl, VS, FS_PLAN);
@@ -150,7 +150,10 @@ export class HeatmapRenderer {
       }
     }
     this.webgl = !!this.gl;
-    if (!this.gl) this.ctx2d = canvas.getContext("2d");
+    if (!this.gl) {
+      this.ctx2d = canvas.getContext("2d");
+      if (!this.ctx2d) throw new Error("Canvas needs a fresh software context.");
+    }
   }
 
   dispose() {
@@ -162,7 +165,7 @@ export class HeatmapRenderer {
       if (this.vbo) gl.deleteBuffer(this.vbo);
       if (this.planProg) gl.deleteProgram(this.planProg);
       if (this.heatProg) gl.deleteProgram(this.heatProg);
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      // React StrictMode can remount this same canvas immediately.
     }
     this.gl = null;
     this.planTex = null;

@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { api } from "../../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { api, loadPlan } from "../../lib/api";
 import { uid } from "../../lib/factory";
 import { currentFloor, useEditor } from "../../store/editor";
 import type { Pt } from "../../types/project";
@@ -117,7 +117,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       {error && <p className="warn">{error}</p>}
       {result && (
         <div className="import-preview">
-          <img src={api.assetUrl(result.asset_id)} alt="Imported plan preview" />
+          <PlanPreview id={result.asset_id} />
           <div>
             <p>{result.width_px} × {result.height_px} px{result.pages > 1 ? ` · ${result.pages} pages` : ""}</p>
             {result.scale_m_per_px ? <p className="good">Scale from DXF units ({result.units}): {(1 / result.scale_m_per_px).toFixed(1)} px/m</p>
@@ -142,4 +142,18 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
       )}
     </Modal>
   );
+}
+
+function PlanPreview({ id }: { id: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let active = true;
+    loadPlan(id).then(img => {
+      if (!active || !host.current) return;
+      img.alt = "Imported plan preview";
+      host.current.replaceChildren(img);
+    }).catch(() => { if (active && host.current) host.current.textContent = "Preview unavailable"; });
+    return () => { active = false; host.current?.replaceChildren(); };
+  }, [id]);
+  return <div ref={host} />;
 }

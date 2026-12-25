@@ -96,7 +96,14 @@ export interface RoamPath {
 
 export interface FloorImage { asset_id: string | null; width_px: number; height_px: number; mime: string }
 
+export interface Reading { ap_id: string; slot: number; band: Band; x: number; y: number; rssi: number }
+export interface Calibration {
+  offset_db: number; slope_db: number; count: number; floor_id: string;
+  before_db: number; validation_db: number;
+}
+
 export interface Floor {
+  readings?: Reading[];
   id: string;
   building_id: string;
   name: string;
@@ -127,6 +134,8 @@ export interface Building { id: string; name: string; address: string }
 export interface Customer { name: string; contact: string; email: string; site: string; notes: string }
 
 export interface PropagationSettings {
+  calibration?: Partial<Record<Band, Calibration>>;
+  reference_phy?: "be" | "ax";
   model: "hybrid" | "log_distance" | "cost231" | "itu";
   environment: string;
   n1: number | null;

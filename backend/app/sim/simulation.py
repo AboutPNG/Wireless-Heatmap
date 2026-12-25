@@ -14,13 +14,30 @@ from ..rf.library import ResolvedLibrary
 from ..rf.propagation import Grid, PropagationEngine, RadioSource, Scene, db, lin, make_grid
 
 METRICS = [
-    "rssi", "snr", "sinr", "noise", "data_rate", "mcs", "cci", "aci", "coverage_count", "secondary",
+    "mlo_phy", "rssi", "snr", "sinr", "noise", "data_rate", "mcs", "cci", "aci", "coverage_count", "secondary",
     "channel", "serving", "requirements", "sticky", "floor_bleed",
     # capacity-derived (filled by capacity engine)
     "utilization", "client_density", "capacity", "retries", "packet_loss",
 ]
 
-REF_CLIENT = {"spatial_streams": 2, "standard": "ax", "max_width": 160}
+
+def link_rates(sources, best, sinr, client, margin):
+    """Group observations by negotiated standard, width and stream count."""
+    mcs = np.full(len(best), -1, dtype=np.int16)
+    rate = np.zeros(len(best))
+    modes = {}
+    indices = []
+    for radio in sources:
+        standard = phy.negotiate(radio.eht, client.get("standard", "ax"))
+        mode = (standard, min(radio.width, client.get("max_width", 160)),
+                min(radio.ss, client.get("spatial_streams", 1)))
+        indices.append(modes.setdefault(mode, len(modes)))
+    served = np.asarray(indices, dtype=int)[best]
+    for (standard, width, streams), index in modes.items():
+        sel = served == index
+        if sel.any():
+            mcs[sel], rate[sel] = phy.select_mcs(sinr[sel], width, streams, standard, margin)
+    return mcs, rate
 
 
 class SimContext:
@@ -79,6 +96,13 @@ class SimContext:
 FOOTPRINT_RES = 0.5
 
 
+def footprint_resolution(floor):
+    # An imported campus may span many km. Keep the footprint raster
+    # bounded independently of the RF sampling resolution.
+    return max(FOOTPRINT_RES, math.sqrt(floor.width_m * floor.depth_m / 2_000_000),
+               floor.width_m / 8192, floor.depth_m / 8192)
+
+
 def building_footprint(floor) -> np.ndarray | None:
     """Raster (ny, nx) at FOOTPRINT_RES of cells enclosed by walls on all four sides.
 
@@ -87,7 +111,7 @@ def building_footprint(floor) -> np.ndarray | None:
     margins and notches of a floor plan without needing an outline to be drawn.
     Mirrored in frontend/src/engine/simulation.ts (buildingFootprint).
     """
-    r = FOOTPRINT_RES
+    r = footprint_resolution(floor)
     nx = max(1, int(math.ceil(floor.width_m / r)))
     ny = max(1, int(math.ceil(floor.depth_m / r)))
     segs = [(w.points[i], w.points[i + 1]) for w in floor.walls for i in range(len(w.points) - 1)]
@@ -113,10 +137,10 @@ def building_footprint(floor) -> np.ndarray | None:
     return left & right & up & down
 
 
-def _sample_raster(raster: np.ndarray, px, py) -> np.ndarray:
+def _sample_raster(raster: np.ndarray, px, py, res) -> np.ndarray:
     ny, nx = raster.shape
-    ix = np.floor(np.asarray(px) / FOOTPRINT_RES).astype(int)
-    iy = np.floor(np.asarray(py) / FOOTPRINT_RES).astype(int)
+    ix = np.floor(np.asarray(px) / res).astype(int)
+    iy = np.floor(np.asarray(py) / res).astype(int)
     ok = (ix >= 0) & (ix < nx) & (iy >= 0) & (iy < ny)
     out = np.zeros(np.shape(px), dtype=bool)
     out[ok] = raster[iy[ok], ix[ok]]
@@ -139,7 +163,7 @@ def coverage_mask(floor, grid, exclude_no_ap: bool = False) -> np.ndarray:
             mask |= points_in_polygon(px, py, z.polygon)
     else:
         fp = building_footprint(floor)
-        mask = _sample_raster(fp, px, py) if fp is not None else np.ones(np.shape(px), dtype=bool)
+        mask = _sample_raster(fp, px, py, footprint_resolution(floor)) if fp is not None else np.ones(np.shape(px), dtype=bool)
         for rm in floor.rooms:
             if len(rm.polygon) >= 3:
                 mask |= points_in_polygon(px, py, rm.polygon)
@@ -164,6 +188,7 @@ class FloorSimulation:
         self.req = ctx.requirements()
         self.metrics: dict[str, np.ndarray] = {}
         self._compute(s)
+        self.metrics["mlo_phy"] = np.zeros_like(self.metrics["data_rate"])
 
     # ------------------------------------------------------------------
     def _overlap_matrix(self) -> np.ndarray:
@@ -211,7 +236,6 @@ class FloorSimulation:
         self.best = best
         widths = np.array([src.width for src in self.sources])
         primaries = np.array([src.channel for src in self.sources])
-        ss = np.array([src.ss for src in self.sources])
         noise_floor = np.array([chn.noise_dbm(noise20, self.band, w) for w in widths])[best]
 
         O = self._overlap_matrix()
@@ -251,16 +275,8 @@ class FloorSimulation:
         min_rssi = self.req["min_rssi"]
         cov_count = (per_ap >= min_rssi).sum(axis=0)
 
-        nss = np.minimum(ss[best], REF_CLIENT["spatial_streams"])
-        mcs = np.full(N, -1, dtype=np.int16)
-        rate = np.zeros(N)
-        for w in np.unique(widths):
-            for n_ in np.unique(nss):
-                sel = (widths[best] == w) & (nss == n_)
-                if sel.any():
-                    mm, rr = phy.select_mcs(sinr[sel] - s.fade_margin_db, int(w), int(n_), "ax")
-                    mcs[sel] = mm
-                    rate[sel] = rr
+        ref = {"standard": s.reference_phy, "spatial_streams": 2, "max_width": 320}
+        mcs, rate = link_rates(self.sources, best, sinr, ref, s.fade_margin_db)
 
         # requirement failures (bit flags packed into a float for transport)
         fail = np.zeros(N, dtype=np.int32)
@@ -370,6 +386,13 @@ class FloorSimulation:
         return out
 
     def metric_grid(self, name: str) -> np.ndarray:
+        if name == "mlo_phy" and self.band in ("5", "6") and self.sources and self.project.settings.reference_phy == "be":
+            other = self.ctx.floor_sim(self.floor.id, "5" if self.band == "6" else "6", self.grid.res)
+            if other.sources:
+                a = np.array([r.ap_id if r.eht else "" for r in self.sources])[self.best]
+                b = np.array([r.ap_id if r.eht else "" for r in other.sources])[other.best]
+                x, y = self.metrics["data_rate"], other.metrics["data_rate"]
+                self.metrics[name] = np.where((a != "") & (a == b) & (x > 0) & (y > 0), x+y, 0)
         return self.metrics[name].reshape(self.grid.shape)
 
 

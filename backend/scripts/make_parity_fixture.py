@@ -10,14 +10,14 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT / "backend" / "tests"))
 
-from fixtures import school_project  # noqa: E402
+from fixtures import demo_project  # noqa: E402
 
 from app.sim.model import Obstacle  # noqa: E402
 from app.sim.simulation import SimContext  # noqa: E402
 
 
 def main():
-    p = school_project(2)
+    p = demo_project(2)
     p.floors[0].obstacles.append(Obstacle(polygon=[(44, 20), (48, 20), (48, 28), (44, 28)], material_id="shelving",
                                           mode="volume"))
     p.floors[0].obstacles.append(Obstacle(polygon=[(2, 20), (5, 20), (5, 23), (2, 23)], material_id="elevator_shaft"))

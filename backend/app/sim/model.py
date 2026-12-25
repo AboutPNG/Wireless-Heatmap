@@ -135,7 +135,26 @@ class GeoRef(_Base):
     zoom: int = 18
 
 
+class Reading(_Base):
+    ap_id: str
+    band: Band
+    slot: int
+    x: float = Field(ge=0, allow_inf_nan=False)
+    y: float = Field(ge=0, allow_inf_nan=False)
+    rssi: float = Field(ge=-120, le=-1, allow_inf_nan=False)
+
+
+class Calibration(_Base):
+    offset_db: float = Field(ge=-15, le=15, allow_inf_nan=False)
+    slope_db: float = Field(ge=-10, le=10, allow_inf_nan=False)
+    count: int = Field(ge=3)
+    floor_id: str
+    before_db: float = Field(ge=0, allow_inf_nan=False)
+    validation_db: float = Field(ge=0, allow_inf_nan=False)
+
+
 class Floor(_Base):
+    readings: list[Reading] = Field(default_factory=list, max_length=3000)
     id: str = Field(default_factory=lambda: new_id("f_"))
     building_id: str = "b_main"
     name: str = "Floor 1"
@@ -145,8 +164,8 @@ class Floor(_Base):
     slab_material_id: str = "concrete_slab"
     image: Optional[FloorImage] = None
     scale_m_per_px: float = 0.05
-    width_m: float = 50.0
-    depth_m: float = 30.0
+    width_m: float = Field(50.0, gt=0, allow_inf_nan=False)
+    depth_m: float = Field(30.0, gt=0, allow_inf_nan=False)
     offset_x_m: float = 0.0
     offset_y_m: float = 0.0
     outdoor: bool = False
@@ -176,6 +195,8 @@ class Customer(_Base):
 
 
 class PropagationSettings(_Base):
+    calibration: dict[Band, Calibration] = Field(default_factory=dict)
+    reference_phy: Literal["be", "ax"] = "be"
     model: Literal["hybrid", "log_distance", "cost231", "itu"] = "hybrid"
     environment: str = "office"
     n1: Optional[float] = None
@@ -188,7 +209,7 @@ class PropagationSettings(_Base):
     reflector_max_loss_db: float = 10.0
     angle_dependent_wall_loss: bool = True
     rx_height_m: float = 1.0
-    grid_resolution_m: float = 0.5
+    grid_resolution_m: float = Field(0.5, gt=0, allow_inf_nan=False)
     max_range_m: float = 120.0
     fade_margin_db: float = 0.0
     interference_duty: float = 0.3

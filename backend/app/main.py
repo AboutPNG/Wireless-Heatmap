@@ -33,9 +33,9 @@ async def _lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="Wireless Planner – Predictive Wi-Fi Design API",
-    version="1.0.0",
-    description="Predictive RF planning, simulation and reporting for HPE Aruba Networking 500/600 series "
+    title="Arktic – Predictive Wi-Fi Design API",
+    version="1.2.0-rc.1",
+    description="Predictive RF planning, simulation and reporting for multivendor Wi-Fi "
                 "access points. All coordinates are metres in floor-local space (origin top-left, +y down).",
     lifespan=_lifespan,
 )

@@ -2,7 +2,7 @@
 from app.sim.model import AccessPoint, Floor, Opening, Project, Radio, Room, Wall, Zone
 
 
-def school_floor(floor_id="f1", elevation=0.0, level=0, with_aps=True) -> Floor:
+def demo_floor(floor_id="f1", elevation=0.0, level=0, with_aps=True) -> Floor:
     walls = [
         # exterior shell 60 x 30 m
         Wall(points=[(0, 0), (60, 0), (60, 30), (0, 30), (0, 0)], material_id="brick"),
@@ -42,6 +42,6 @@ def school_floor(floor_id="f1", elevation=0.0, level=0, with_aps=True) -> Floor:
                  zones=[Zone(kind="coverage", polygon=[(0, 0), (60, 0), (60, 30), (0, 30)])])
 
 
-def school_project(floors=1) -> Project:
-    return Project(id="prj_test", name="Test School",
-                   floors=[school_floor(f"f{i+1}", elevation=i * 4.0, level=i) for i in range(floors)])
+def demo_project(floors=1) -> Project:
+    return Project(id="prj_test", name="Project demo",
+                   floors=[demo_floor(f"f{i+1}", elevation=i * 4.0, level=i) for i in range(floors)])

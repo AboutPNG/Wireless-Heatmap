@@ -3,7 +3,16 @@ import { LIBRARY } from "../engine/library";
 import type { MetricDef } from "../types/library";
 
 export const METRICS: MetricDef[] = LIBRARY.metrics;
-export const metricDef = (id: string) => METRICS.find((m) => m.id === id) ?? METRICS[0];
+// Presentation only. Preserve the API metric IDs and report thresholds.
+const gradient: MetricDef = {
+  id: "rssi-gradient", label: "Signal strength (RSSI)", unit: "dBm", kind: "continuous",
+  stops: [[-90, "#be354b", "−90"], [-75, "#f97539", "−75"], [-67, "#ffe575", "−67"],
+    [-60, "#aadb53", "−60"], [-50, "#2cc287", "−50"], [-40, "#00a9bb", "−40"],
+    [-30, "#2461be", "−30"], [-20, "#372689", "−20+"]],
+};
+export const colorScale = (metric: string, continuous: boolean) =>
+  continuous && metric === "rssi" ? gradient.id : metric;
+export const metricDef = (id: string) => id === gradient.id ? gradient : METRICS.find(m => m.id === id) ?? METRICS[0];
 
 export function hexToRgba(hex: string): [number, number, number, number] {
   let h = hex.replace("#", "");

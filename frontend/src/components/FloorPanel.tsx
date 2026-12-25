@@ -88,7 +88,7 @@ export function FloorPanel() {
       </Section>
 
       {floor && (
-        <Section title="Floor properties">
+        <details><summary>Floor properties</summary><div className="floor-settings">
           <Field label="Name"><Text value={floor.name} onChange={(v) => st.mutateFloor((f) => { f.name = v; })} /></Field>
           <div className="row2">
             <Field label="Elevation (m)"><Num value={floor.elevation_m} step={0.1} onChange={(v) => st.mutateFloor((f) => { f.elevation_m = v; })} /></Field>
@@ -106,7 +106,7 @@ export function FloorPanel() {
             <Field label="Offset X (m)" hint="aligns floors"><Num value={floor.offset_x_m} step={0.1} onChange={(v) => st.mutateFloor((f) => { f.offset_x_m = v; })} /></Field>
             <Field label="Offset Y (m)"><Num value={floor.offset_y_m} step={0.1} onChange={(v) => st.mutateFloor((f) => { f.offset_y_m = v; })} /></Field>
           </div>
-          <Field label="Scale" hint={floor.image ? `${(1 / floor.scale_m_per_px).toFixed(1)} px per metre · use the 📏 tool to calibrate` : "no plan image"}>
+          <Field label="Scale" hint={floor.image ? `${(1 / floor.scale_m_per_px).toFixed(1)} px per metre · use Set scale to calibrate` : "no plan image"}>
             <Num value={floor.scale_m_per_px} step={0.001} min={0.00001} suffix="m/px" onChange={(v) => st.mutateFloor((f) => {
               f.scale_m_per_px = v;
               if (f.image) { f.width_m = Math.max(f.width_m, f.image.width_px * v); f.depth_m = Math.max(f.depth_m, f.image.height_px * v); }
@@ -128,7 +128,7 @@ export function FloorPanel() {
               useEditor.setState({ floorId: p.floors.find((f) => f.id !== floor.id)?.id ?? null, selection: null, inspect: null });
             }}>Delete floor</button>
           </div>
-        </Section>
+        </div></details>
       )}
 
       <Section title="Layers">
@@ -146,6 +146,14 @@ export function FloorPanel() {
           <input type="range" min={0} max={1} step={0.05} value={st.view.planOpacity} onChange={(e) => st.setView({ planOpacity: +e.target.value })} />
         </Field>
       </Section>
+      {floor && floor.aps.length > 0 && <Section title={`Access points · ${floor.aps.length}`}>
+        {floor.aps.map(ap => <button className={`floor-item ${st.selection?.id === ap.id ? "active" : ""}`} key={ap.id}
+          onClick={() => {
+            st.setView({ showAps: true });
+            useEditor.setState({ selection: { kind: "ap", id: ap.id }, tool: "select", showInspector: true });
+            window.dispatchEvent(new CustomEvent("planner:locate", { detail: [ap.x, ap.y] }));
+          }}><span>{ap.name}</span><span className="muted small">{ap.model_id}</span></button>)}
+      </Section>}
       {gis && <GisDialog onClose={() => setGis(false)} />}
     </aside>
   );

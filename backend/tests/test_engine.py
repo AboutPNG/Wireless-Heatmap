@@ -8,7 +8,7 @@ from app.rf import phy
 from app.rf.library import ResolvedLibrary, load_library
 from app.sim.model import AccessPoint, Floor, Project, Radio, Wall
 from app.sim.simulation import SimContext
-from fixtures import school_project
+from fixtures import demo_project
 
 
 def one_ap_project(walls=(), model="AP-635", tx=18.0, env="free_space", model_name="cost231", height=3.0):
@@ -85,8 +85,7 @@ def test_hybrid_reflection_and_diffraction_add_power_behind_wall():
 
 
 def test_floor_loss_and_atrium_opening():
-    from fixtures import school_project as sp
-    p = sp(2)
+    p = demo_project(2)
     ctx = SimContext(p)
     src = next(s for s in ctx.scene.radio_sources("5") if s.ap_id == "f2_ap5")
     blocked = ctx.engine.point_rssi(src, "f1", 31, 6)
@@ -113,7 +112,7 @@ def test_mcs_selection_monotonic():
 
 
 def test_floor_simulation_stats_and_capacity():
-    p = school_project(1)
+    p = demo_project(1)
     ctx = SimContext(p)
     from app.sim.capacity import run_capacity
     cap = run_capacity(ctx, "f1")
